@@ -1,0 +1,97 @@
+# Friendsheet
+
+**Prywatny dziennik znajomości jednej osoby, na Androida.** Spotkanie zapisujesz w minutę, a po latach szybko wracasz do tego,
+kto był, co się działo i jak to wyglądało.
+
+> **Stan:** początek budowy, czyli pusta aplikacja z przypiętym Flutterem, podpisem wydania i blokadą danych osobowych. Co dalej:
+> [backlog w vaulcie](https://github.com/aleksanderginalski/friendsheet-vault/blob/main/backlog/BACKLOG.md).
+
+## Dlaczego nowa wersja
+
+[Pierwsza wersja](https://github.com/aleksanderginalski/Friendsheet-App) powstała jako produkt dla wielu osób: konta, chmura Firebase,
+abonament. Druga wersja ma inną wizję: dziennik jednej osoby, budowany wyłącznie dla niej.
+
+- **Telefon jest jedynym źródłem prawdy.** Baza leży w telefonie. Nie ma serwera, kont ani analityki.
+- **Dane przeżywają aplikację.** Spotkania, notatki, ludzie i zdjęcia trafiają do zaszyfrowanej kopii w otwartym formacie, czytelnej
+  bez aplikacji.
+- **Z pierwszej wersji przechodzą reguły** (pary, ksywki, drzewo aktywności), a nie ekrany. Stara aplikacja zostaje nietknięta.
+
+## Zasady
+
+- **Bez dostępu do internetu.** Aplikacja nie prosi o to uprawnienie. Kopię wysyła na Dysk Google aplikacja Dysku, nie Friendsheet.
+  Pilnuje tego test.
+- **Dane osobowe nigdy w repozytorium.** Repozytorium jest publiczne, więc testy, przykłady i zrzuty pokazują wyłącznie wymyślone
+  osoby. Każdy commit sprawdza blokada
+  ([reguła](https://github.com/aleksanderginalski/friendsheet-agents/blob/main/.claude/rules/personal-data.md)).
+- **Na telefon z danymi tylko wersje z Google Play** (patrz *Podpis wydania*).
+
+## Jak powstaje
+
+Trzy repozytoria obok siebie:
+
+| Repo | Co w nim jest |
+|---|---|
+| `friendsheet-code` | ta aplikacja: Flutter, tylko Android |
+| [`friendsheet-vault`](https://github.com/aleksanderginalski/friendsheet-vault) | dokumentacja i źródło prawdy: po co, zakres, zadania, decyzje |
+| [`friendsheet-agents`](https://github.com/aleksanderginalski/friendsheet-agents) | agenci Claude Code (`pm`, `ui`, `planning`, `dev`, `qa`, `docs`), reguły i blokada danych osobowych |
+
+Jedno zadanie to jedna sesja. Autor zatwierdza plan przed budową i sprawdza gotowy ekran. Resztę łańcuch agentów robi sam.
+
+## Wersja Fluttera — przypięta
+
+Flutter na maszynie autora jest **wspólny z innymi jego aplikacjami**, więc globalnego SDK nie aktualizuje się bez jego decyzji.
+
+- **Jeden sposób:** `pubspec.yaml` → `environment.flutter: 3.41.1`. Każde `flutter pub get`, a więc także `run`, `test` i `build`,
+  na innej wersji **odmawia** z komunikatem o wersji SDK.
+- Zadeklarowana wartość jest też w `../friendsheet-agents/.claude/rules/project-config.example.md` (`flutter_version_pinned`).
+  **Zmiana wersji = obie linie w jednej paczce.**
+- Czego to nie daje: dwóch wersji obok siebie. Gdy inna aplikacja będzie potrzebowała nowszego Fluttera, zapada decyzja: podbić wersję
+  albo dołożyć menedżer wersji (FVM).
+
+## Uruchomienie
+
+```sh
+flutter pub get
+flutter analyze
+flutter test
+flutter run            # debug — tylko emulator
+```
+
+## Podpis wydania
+
+Aktualizacja wchodzi na telefon tylko wtedy, gdy ma **ten sam podpis** co zainstalowana wersja
+([Sign your app](https://developer.android.com/studio/publish/app-signing)). Inny podpis oznacza odinstalowanie, a **odinstalowanie
+kasuje dane**.
+
+> ⚠️ **Na telefon tylko z Google Play.** Aplikację ze sklepu podpisuje klucz Google (Play App Signing). Klucz niżej podpisuje paczkę
+> wysyłaną do sklepu, czyli jest **kluczem przesyłania**: zgubiony da się zresetować w Play Console. Buildy debug, profile i APK
+> release z tego klucza idą tylko na emulatory.
+
+1. **Klucz tworzy autor sam.** `keytool` pyta o hasła, więc nie przechodzą one przez żadną sesję ani historię. Katalog to
+   `release_keystore_dir` z lokalnego `../friendsheet-agents/.claude/rules/project-config.md`, poza każdym drzewem projektu:
+
+   ```powershell
+   mkdir $env:USERPROFILE\.keystores\friendsheet
+   keytool -genkey -v -keystore $env:USERPROFILE\.keystores\friendsheet\upload-keystore.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload
+   ```
+
+   Pytania o imię, firmę i miasto możesz zostawić puste. Certyfikat tego klucza widzi Google i każdy, kto dostanie plik nim podpisany
+   (paczkę do sklepu albo APK z tego komputera). Aplikacje ze sklepu niosą certyfikat klucza Google.
+2. **`android/key.properties`** (ignorowany przez git; zapisuje go autor, nie agent):
+
+   ```properties
+   storePassword=…
+   keyPassword=…
+   keyAlias=upload
+   storeFile=C:/Users/<użytkownik>/.keystores/friendsheet/upload-keystore.jks
+   ```
+
+3. Build `release` **bez** `key.properties` kończy się błędem. Nigdy nie przechodzi po cichu na klucz debug.
+4. **Kopia klucza i haseł** w zaszyfrowanym miejscu autora, poza tym komputerem.
+
+## Tożsamość aplikacji
+
+- **Identyfikator: `com.friendsheet.journal`. Nie zmienia się nigdy.** Inny identyfikator to dla Androida inna aplikacja, która nie
+  widzi danych poprzedniej, a Google Play rezerwuje go na zawsze. Musi się różnić od pierwszej wersji (`com.friendsheet.app`), bo obie
+  stoją obok siebie na telefonie. Wartość zapisana jest w `../friendsheet-agents/.claude/rules/project-config.example.md`.
+- **Nazwa pod ikoną: „Friendsheet 2"**, dopóki obie aplikacje są na telefonie. Zmienia się z dowolnym wydaniem.

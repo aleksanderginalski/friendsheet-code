@@ -1,0 +1,114 @@
+# --- Personal data: NEVER in any Friendsheet repo (friendsheet-agents/.claude/rules/personal-data.md) ---
+# The same block in all three repos; the source is friendsheet-agents/.claude/hooks/personal-data.gitignore.
+# personal-data-guard.ps1 refuses the same list at every commit. By file type and root folder, not by content.
+# Databases
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.sqlite-*
+# Backups and archives
+*.age
+*.tar
+*.zip
+*.7z
+*.rar
+*.gz
+# Exports of the old app and the local summary page
+friendsheet_export*.json
+firebase-konto*.json
+*.html
+*.pdf
+# Tables (the photo index, the spreadsheet from the first migration)
+*.csv
+*.tsv
+*.xls
+*.xlsx
+*.ods
+# Photos and videos
+*.jpg
+*.jpeg
+*.png
+*.heic
+*.heif
+*.webp
+*.gif
+*.bmp
+*.tif
+*.tiff
+*.dng
+*.mp4
+*.mov
+# Keys
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+key.properties
+google-services.json
+serviceAccountKey*.json
+*firebase-adminsdk*.json
+# Real-data folders, anchored to the repo root (unanchored `backups/` would also hide code such as
+# lib/backups/)
+/exports/
+/backups/
+/personal-data/
+/real-data/
+# --- end of the personal data block ---
+# One exception: app images in Android resources (launcher icons). One line per image type, never the
+# whole folder -- `!/android/app/src/main/res/**` would let *.db back in.
+!/android/app/src/main/res/**/*.png
+!/android/app/src/main/res/**/*.jpg
+!/android/app/src/main/res/**/*.jpeg
+!/android/app/src/main/res/**/*.gif
+!/android/app/src/main/res/**/*.webp
+
+# --- Flutter defaults (flutter create 3.41.1, ISSUE-002) --- below the personal data block, never above it
+# Miscellaneous
+*.class
+*.log
+*.pyc
+*.swp
+.DS_Store
+.atom/
+.build/
+.buildlog/
+.history
+.svn/
+.swiftpm/
+migrate_working_dir/
+
+# IntelliJ related
+*.iml
+*.ipr
+*.iws
+.idea/
+
+# The .vscode folder contains launch configuration and tasks you configure in
+# VS Code which you may wish to be included in version control, so this line
+# is commented out by default.
+#.vscode/
+
+# Flutter/Dart/Pub related
+**/doc/api/
+**/ios/Flutter/.last_build_id
+.dart_tool/
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+/build/
+/coverage/
+
+# Symbolication related
+app.*.symbols
+
+# Obfuscation related
+app.*.map.json
+
+# Android Studio will place build artifacts here
+/android/app/debug
+/android/app/profile
+/android/app/release
