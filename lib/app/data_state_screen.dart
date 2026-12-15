@@ -13,6 +13,8 @@ import '../import/firebase_copy.dart';
 import '../import/import_from_document.dart';
 import '../import/importer.dart';
 import 'backup_setup_screen.dart';
+import 'data_rows.dart';
+import 'restore_notice.dart';
 import 'warning_box.dart';
 
 /// "Stan danych" (ISSUE-005; vault 05_DESIGN/stan-danych.md): the numbers, the schema version, the data fingerprint
@@ -28,6 +30,7 @@ class DataStateScreen extends StatefulWidget {
     required this.documents,
     required this.cacheDirectory,
     required this.backup,
+    this.notice,
     this.now = DateTime.now,
   });
 
@@ -40,6 +43,9 @@ class DataStateScreen extends StatefulWidget {
 
   /// The backup: its state for the section, its actions, and the data lock the import shares with it.
   final BackupService backup;
+
+  /// Right after a restore (ISSUE-007): what was restored (#1a), until the author leaves the screen.
+  final RestoreNotice? notice;
 
   final DateTime Function() now;
 
@@ -212,7 +218,9 @@ class _DataStateScreenState extends State<DataStateScreen>
                 32 + MediaQuery.paddingOf(context).bottom,
               ),
               children: [
-                const _SectionHeader('Dane w aplikacji'),
+                if (widget.notice case final RestoreNotice notice)
+                  RestoreNoticePanel(notice),
+                const SectionHeader('Dane w aplikacji'),
                 if (state != null)
                   ..._dataSection(context, state)
                 else if (snapshot.hasError)
@@ -243,10 +251,10 @@ class _DataStateScreenState extends State<DataStateScreen>
     );
     return [
       for (final (String label, String table) in dataStateMainCounts)
-        _Row(label: label, value: '${state.rowCounts[table] ?? 0}'),
+        LabelValueRow(label: label, value: '${state.rowCounts[table] ?? 0}'),
       const Divider(height: 24),
-      _Row(label: 'Wersja bazy', value: '${state.schemaVersion}'),
-      _Row(
+      LabelValueRow(label: 'Wersja bazy', value: '${state.schemaVersion}'),
+      LabelValueRow(
         label: 'Odcisk danych',
         value: state.shortFingerprint,
         monospace: true,
@@ -268,11 +276,11 @@ class _DataStateScreenState extends State<DataStateScreen>
               (t) => !dataStateTableLabels.containsKey(t),
             ),
           ])
-            _Row(
+            LabelValueRow(
               label: dataStateTableLabels[table] ?? table,
               value: '${state.rowCounts[table]}',
             ),
-          _Row(label: 'Pliki zdjęć', value: '${state.mediaFileCount}'),
+          LabelValueRow(label: 'Pliki zdjęć', value: '${state.mediaFileCount}'),
         ],
       ),
     ];
@@ -314,7 +322,7 @@ class _DataStateScreenState extends State<DataStateScreen>
 
   List<Widget> _backupSection(BuildContext context) {
     return [
-      const _SectionHeader('Kopia zapasowa'),
+      const SectionHeader('Kopia zapasowa'),
       FutureBuilder<BackupSettings?>(
         future: _backup,
         builder: (context, snapshot) {
@@ -355,7 +363,7 @@ class _DataStateScreenState extends State<DataStateScreen>
 
   List<Widget> _importSection(BuildContext context, {required bool canImport}) {
     return [
-      const _SectionHeader('Kopia z pierwszej wersji'),
+      const SectionHeader('Kopia z pierwszej wersji'),
       Text(
         'Wczytanie zastępuje dane w aplikacji zawartością pliku kopii. Plik się nie zmienia. '
         'Przerwane wczytywanie zostawia dane takie, jakie były.',
@@ -393,30 +401,6 @@ class _DataStateScreenState extends State<DataStateScreen>
   }
 }
 
-String _two(int v) => v.toString().padLeft(2, '0');
-
-/// `RRRR-MM-DD GG:MM` in the phone's time.
-String _formatLocal(DateTime time) {
-  final DateTime t = time.toLocal();
-  return '${t.year}-${_two(t.month)}-${_two(t.day)} ${_two(t.hour)}:${_two(t.minute)}';
-}
-
-/// "dziś", "wczoraj" or "N dni temu", by the phone's calendar.
-String _ago(DateTime last, DateTime now) {
-  final DateTime a = last.toLocal();
-  final DateTime b = now.toLocal();
-  final int days = DateTime.utc(
-    b.year,
-    b.month,
-    b.day,
-  ).difference(DateTime.utc(a.year, a.month, a.day)).inDays;
-  return switch (days) {
-    <= 0 => 'dziś',
-    1 => 'wczoraj',
-    _ => '$days dni temu',
-  };
-}
-
 /// "N dni, od RRRR-MM-DD" (#7a); one day is "1 dzień".
 String backupDaysLabel(int days, String oldestDay) =>
     '${days == 1 ? '1 dzień' : '$days dni'}, od $oldestDay';
@@ -425,7 +409,7 @@ String backupDaysLabel(int days, String oldestDay) =>
 /// (2) the age of the backup ([backupWarning]). Empty when there is nothing to warn about.
 List<String> backupWarningSentences(BackupSettings? settings, DateTime now) => [
   if (settings != null && settings.lastAttemptFailed)
-    'ostatnia próba kopii (${_formatLocal(settings.lastFailureAt!)}) nie powiodła się: ${settings.lastFailure}',
+    'ostatnia próba kopii (${formatLocal(settings.lastFailureAt!)}) nie powiodła się: ${settings.lastFailure}',
   ?backupWarning(settings?.lastSuccessAt, now),
 ];
 
@@ -498,15 +482,15 @@ class _BackupBody extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _Row(
+        LabelValueRow(
           label: 'Ostatnia udana kopia',
           value: last == null
               ? 'jeszcze nie było'
-              : '${_formatLocal(last)}${s!.lastSuccessInBackground ? ' (w tle)' : ''}',
+              : '${formatLocal(last)}${s!.lastSuccessInBackground ? ' (w tle)' : ''}',
         ),
-        if (fresh) Text(_ago(last, now), style: help),
+        if (fresh) Text(daysAgo(last, now), style: help),
         if (s?.lastSuccessDays case final int days when days > 0)
-          _Row(
+          LabelValueRow(
             label: 'Stany bazy w kopii',
             value: backupDaysLabel(days, s!.lastSuccessOldestDay ?? '—'),
           ),
@@ -570,97 +554,6 @@ class _BackupBody extends StatelessWidget {
   }
 }
 
-/// The width [text] takes in one line with [style] at the phone's text size.
-double _textWidth(BuildContext context, String text, TextStyle? style) {
-  final TextPainter painter = TextPainter(
-    text: TextSpan(text: text, style: style),
-    textDirection: TextDirection.ltr,
-    textScaler: MediaQuery.textScalerOf(context),
-    maxLines: 1,
-  )..layout();
-  final double width = painter.width;
-  painter.dispose();
-  return width;
-}
-
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 8, bottom: 4),
-      child: Text(
-        text,
-        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-          color: Theme.of(context).colorScheme.primary,
-        ),
-      ),
-    );
-  }
-}
-
-/// A label on the left, its value on the right; at large text both wrap, each in its half.
-class _Row extends StatelessWidget {
-  const _Row({
-    required this.label,
-    required this.value,
-    this.monospace = false,
-  });
-
-  final String label;
-  final String value;
-  final bool monospace;
-
-  @override
-  Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final Text labelText = Text(
-      label,
-      style: theme.textTheme.bodyLarge?.copyWith(
-        color: theme.colorScheme.onSurfaceVariant,
-      ),
-    );
-    final TextStyle? valueStyle = theme.textTheme.bodyLarge?.copyWith(
-      color: theme.colorScheme.onSurface,
-      fontFamily: monospace ? 'monospace' : null,
-      fontFeatures: const [FontFeature.tabularFigures()],
-    );
-    final Text valueText = Text(
-      value,
-      textAlign: TextAlign.end,
-      style: valueStyle,
-    );
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          // The value keeps its own width at the right edge, up to 60 % of the row; the label takes the rest.
-          if (_textWidth(context, value, valueStyle) <=
-              constraints.maxWidth * 0.6) {
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(child: labelText),
-                const SizedBox(width: 12),
-                valueText,
-              ],
-            );
-          }
-          // Wider than that (the fingerprint at large text): under the label, in one line where the row allows —
-          // a fingerprint is compared sign by sign, so it must not break at a random place (review U1).
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [labelText, valueText],
-          );
-        },
-      ),
-    );
-  }
-}
-
 class _Message extends StatelessWidget {
   const _Message(this.text, {this.error = false});
 
@@ -720,12 +613,7 @@ class _ResultPanel extends StatelessWidget {
             muted,
             text,
           ),
-          _CountsTable(
-            report.inFile!,
-            report.inDatabase,
-            unchanged: false,
-            color: foreground,
-          ),
+          _importCounts(report, unchanged: false, color: foreground),
         ],
       ImportDone(
         :final ImportReport report,
@@ -742,12 +630,7 @@ class _ResultPanel extends StatelessWidget {
           _meta([name, _size(size)], muted, text),
           _problems(report.problems, foreground, text),
           if (report.inFile != null)
-            _CountsTable(
-              report.inFile!,
-              report.inDatabase,
-              unchanged: true,
-              color: foreground,
-            )
+            _importCounts(report, unchanged: true, color: foreground)
           else
             Padding(
               padding: const EdgeInsets.only(top: 8),
@@ -810,6 +693,21 @@ class _ResultPanel extends StatelessWidget {
     );
   }
 
+  /// The 17 control numbers of `controlCountLabels`, "w pliku" next to "w aplikacji".
+  static Widget _importCounts(
+    ImportReport report, {
+    required bool unchanged,
+    required Color color,
+  }) => CountsTable(
+    labels: controlCountLabels,
+    left: report.inFile!,
+    right: report.inDatabase,
+    leftName: 'w pliku',
+    rightName: 'w aplikacji',
+    rightHeader: unchanged ? 'w aplikacji\n(bez zmian)' : null,
+    color: color,
+  );
+
   static int _equal(ImportReport report) => controlCountLabels
       .where((l) => report.inFile![l] == report.inDatabase[l])
       .length;
@@ -868,143 +766,4 @@ class _ResultPanel extends StatelessWidget {
 
   static String _seconds(Duration d) =>
       '${(d.inMilliseconds / 1000).toStringAsFixed(1).replaceAll('.', ',')} s';
-}
-
-/// The 17 control numbers of `controlCountLabels`, "w pliku" next to "w aplikacji"; a row that differs carries ≠.
-///
-/// A table of three columns while the longest word of a label fits beside the two number columns; at large text
-/// (measured, not guessed) each row instead puts its label on a line of its own and the two numbers under it, so no
-/// word breaks in the middle.
-class _CountsTable extends StatelessWidget {
-  const _CountsTable(
-    this.inFile,
-    this.inApp, {
-    required this.unchanged,
-    required this.color,
-  });
-
-  final Map<String, int> inFile;
-  final Map<String, int> inApp;
-  final bool unchanged;
-
-  /// The panel's text colour: on a refusal `onErrorContainer`, like the rest of the panel (review U3).
-  final Color color;
-
-  static const double _gap = 12;
-
-  String get _appHeader =>
-      unchanged ? 'w aplikacji\n(bez zmian)' : 'w aplikacji';
-
-  /// [text] with non-breaking spaces, so it never splits across lines.
-  static String _together(String text) => text.replaceAll(' ', '\u00A0');
-
-  String _appValue(String label) =>
-      inFile[label] == inApp[label] ? '${inApp[label]}' : '≠ ${inApp[label]}';
-
-  @override
-  Widget build(BuildContext context) {
-    final TextStyle? style = Theme.of(context).textTheme.bodyMedium?.copyWith(
-      color: color,
-      fontFeatures: const [FontFeature.tabularFigures()],
-    );
-    double width(String text, {bool bold = false}) => text
-        .split('\n')
-        .map(
-          (line) => _textWidth(
-            context,
-            line,
-            bold ? style?.copyWith(fontWeight: FontWeight.w600) : style,
-          ),
-        )
-        .fold(0.0, (a, b) => a > b ? a : b);
-    double column(String header, Iterable<String> values) => [
-      width(header),
-      for (final String v in values) width(v, bold: true),
-    ].fold(0.0, (a, b) => a > b ? a : b);
-
-    final double numbers =
-        column('w pliku', controlCountLabels.map((l) => '${inFile[l]}')) +
-        column(_appHeader, controlCountLabels.map(_appValue)) +
-        2 * _gap;
-    final double longestWord = [
-      for (final String label in controlCountLabels)
-        for (final String word in label.split(' ')) width(word),
-    ].fold(0.0, (a, b) => a > b ? a : b);
-
-    return Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: LayoutBuilder(
-        builder: (context, constraints) =>
-            constraints.maxWidth - numbers >= longestWord
-            ? _table(context, style)
-            : _stacked(context, style),
-      ),
-    );
-  }
-
-  Widget _stacked(BuildContext context, TextStyle? style) {
-    final Color line = Theme.of(context).colorScheme.outlineVariant;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final String label in controlCountLabels)
-          Container(
-            padding: const EdgeInsets.symmetric(vertical: 6),
-            decoration: BoxDecoration(
-              border: Border(top: BorderSide(color: line)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(label, style: style),
-                // No break inside "w pliku X" nor "w aplikacji ≠ Y": a line breaks only between them (review U2).
-                Text(
-                  '${_together('w pliku ${inFile[label]}')} · '
-                  '${_together('w aplikacji ${_appValue(label)}')}',
-                  textAlign: TextAlign.end,
-                  style: inFile[label] == inApp[label]
-                      ? style
-                      : style?.copyWith(fontWeight: FontWeight.w600),
-                ),
-              ],
-            ),
-          ),
-      ],
-    );
-  }
-
-  Widget _table(BuildContext context, TextStyle? style) {
-    final Color line = Theme.of(context).colorScheme.outlineVariant;
-    Widget cell(String text, {bool end = true, bool bold = false}) => Padding(
-      padding: EdgeInsets.fromLTRB(end ? _gap : 0, 4, 0, 4),
-      child: Text(
-        text,
-        textAlign: end ? TextAlign.end : TextAlign.start,
-        style: bold ? style?.copyWith(fontWeight: FontWeight.w600) : style,
-      ),
-    );
-    return Table(
-      columnWidths: const {
-        0: FlexColumnWidth(),
-        1: IntrinsicColumnWidth(),
-        2: IntrinsicColumnWidth(),
-      },
-      children: [
-        TableRow(
-          children: [cell('', end: false), cell('w pliku'), cell(_appHeader)],
-        ),
-        for (final String label in controlCountLabels)
-          TableRow(
-            decoration: BoxDecoration(
-              border: Border(top: BorderSide(color: line)),
-            ),
-            children: [
-              cell(label, end: false),
-              cell('${inFile[label]}'),
-              cell(_appValue(label), bold: inFile[label] != inApp[label]),
-            ],
-          ),
-      ],
-    );
-  }
 }

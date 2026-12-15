@@ -1,12 +1,19 @@
-// The backup on a PC, with the app's own code, for the data gate of ISSUE-006 (vault ISSUE-006 → decision D2 = a):
+// The backup on a PC, with the app's own code, for the data gates of ISSUE-006 and ISSUE-007 (vault ISSUE-006 and
+// ISSUE-007 → decision D2 = a):
 //
-//   dart run tool/backup_check.dart measure <copy.json> <folder>   # size of a backup with 31 states (step 0)
-//   dart run tool/backup_check.dart write   <copy.json> <folder>   # a backup of the copy, with a TEST key
-//   dart run tool/backup_check.dart verify  <extracted folder>     # the unpacked backup against its manifest
+//   dart run tool/backup_check.dart measure <copy.json> <folder>           # size of a backup with 31 states (step 0)
+//   dart run tool/backup_check.dart write   <copy.json> <folder> [haslo]   # a backup of the copy, with a TEST key
+//   dart run tool/backup_check.dart fake    <copy.json> <folder> <haslo>   # a made-up backup with 12 day states
+//   dart run tool/backup_check.dart verify  <extracted folder>             # the unpacked backup against its manifest
 //
 // Between `write` and `verify` the official tools open the file (vault 04_ARCHITECTURE/backup-format.md):
 //   age -d -i <folder>/test-tozsamosc.txt -o <folder>/kopia.tar.gz <folder>/friendsheet-kopia.age
 //   tar -xzf <folder>/kopia.tar.gz -C <extracted folder>
+//
+// With [haslo] — a TEST passphrase, never the author's — `write` and `fake` also write `friendsheet-klucz.age`, the key
+// file as the app's setup writes it: the restore screen opens the backup with it (ISSUE-007). `fake` takes a made-up
+// copy (tool/write_fake_copy.dart) and makes the scene of the restore mockup: 12 days, the day before the newest has all
+// the meetings, the newest lost 17 of them by mistake, older days have fewer.
 //
 // <folder> must be outside every repo (friendsheet-agents/.claude/rules/personal-data.md): with the real copy it holds
 // the author's data, encrypted, and the test key that opens it. Delete it after the check. The database lives in
@@ -40,6 +47,10 @@ Future<void> main(List<String> args) async {
       Directory(folder),
       stdout,
     ),
+    ['write', final String copy, final String folder, final String haslo] =>
+      await runWrite(File(copy), Directory(folder), stdout, passphrase: haslo),
+    ['fake', final String copy, final String folder, final String haslo] =>
+      await runFake(File(copy), Directory(folder), haslo, stdout),
     ['verify', final String folder] => await runVerify(
       Directory(folder),
       stdout,
@@ -51,7 +62,8 @@ Future<void> main(List<String> args) async {
 
 bool _usage() {
   stderr.writeln(
-    'usage: dart run tool/backup_check.dart measure|write <copy.json> <folder>  |  verify <folder>',
+    'usage: dart run tool/backup_check.dart measure|write <copy.json> <folder> [haslo]  |  '
+    'fake <copy.json> <folder> <haslo>  |  verify <folder>',
   );
   return false;
 }
@@ -121,7 +133,13 @@ Future<bool> runMeasure(File copy, Directory folder, StringSink out) async {
 
 /// A backup of [copy] in [folder], encrypted to a new TEST key whose identity file lies next to it — the format of
 /// the app's backups, written by the app's code. Prints the numbers and the fingerprint the backup should give back.
-Future<bool> runWrite(File copy, Directory folder, StringSink out) async {
+/// With [passphrase], also the key file the restore screen asks for.
+Future<bool> runWrite(
+  File copy,
+  Directory folder,
+  StringSink out, {
+  String? passphrase,
+}) async {
   await folder.create(recursive: true);
   final File snapshot = File('${folder.path}/$backupDatabaseName');
   try {
@@ -139,6 +157,9 @@ Future<bool> runWrite(File copy, Directory folder, StringSink out) async {
     await File(
       '${folder.path}/test-tozsamosc.txt',
     ).writeAsString(encodeIdentityFile(identity, now));
+    if (passphrase != null) {
+      await _writeKeyFile(folder, identity, passphrase, now);
+    }
     final File output = File('${folder.path}/$backupFileName');
     final BackupManifest manifest = await writeEncryptedBackup(
       snapshot: snapshot,
@@ -166,6 +187,120 @@ Future<bool> runWrite(File copy, Directory folder, StringSink out) async {
     // The snapshot is the data in the clear; the day state stays only as long as the folder (delete it after verify).
     if (await snapshot.exists()) await snapshot.delete();
   }
+}
+
+/// `friendsheet-klucz.age` in [folder]: [identity] in the `age-keygen` format, encrypted with the TEST [passphrase] —
+/// the same file the app's setup writes (`backup_service.dart` → `_protectedKeyFile`).
+Future<void> _writeKeyFile(
+  Directory folder,
+  X25519Identity identity,
+  String passphrase,
+  DateTime createdAt,
+) async {
+  final BytesBuilder keyFile = BytesBuilder(copy: false);
+  await for (final List<int> chunk in ageEncrypt(
+    Stream.value(utf8.encode(encodeIdentityFile(identity, createdAt))),
+    [ScryptRecipient(passphrase)],
+  )) {
+    keyFile.add(chunk);
+  }
+  await File(
+    '${folder.path}/$backupKeyFileName',
+  ).writeAsBytes(keyFile.takeBytes(), flush: true);
+}
+
+/// How many meetings each of the 12 days of [runFake] lacks against the made-up copy, oldest day first: the older, the
+/// fewer; the day before the newest has them all; the newest lost 17 by mistake (the restore mockup's scene).
+const List<int> _fakeDaysMissing = [20, 18, 16, 14, 12, 10, 8, 6, 4, 2, 0, 17];
+
+/// A made-up backup in [folder] with 12 day states ending today, the key file protected with the TEST [passphrase],
+/// and the made-up data only (`tool/write_fake_copy.dart`). Prints each day's meetings and fingerprint.
+Future<bool> runFake(
+  File copy,
+  Directory folder,
+  String passphrase,
+  StringSink out,
+) async {
+  await folder.create(recursive: true);
+  final Directory mediaDir = Directory('${folder.path}/media-puste');
+  final BackupHistory history = BackupHistory(
+    Directory('${folder.path}/$backupHistoryDirName'),
+  );
+  final DateTime now = DateTime.now().toUtc();
+  final File snapshot = File('${folder.path}/$backupDatabaseName');
+  try {
+    for (int i = 0; i < _fakeDaysMissing.length; i++) {
+      final DateTime day = now.subtract(
+        Duration(days: _fakeDaysMissing.length - 1 - i),
+      );
+      final FriendsheetDatabase db = FriendsheetDatabase(
+        NativeDatabase.memory(),
+      );
+      try {
+        final ImportReport report = await importCopyFile(db, copy);
+        if (!report.imported) {
+          out.writeln('NIEZGODNE import wymyślonej kopii odmówił');
+          return false;
+        }
+        await _deleteNewestMeetings(db, _fakeDaysMissing[i]);
+        if (await snapshot.exists()) await snapshot.delete();
+        await db.customStatement('VACUUM INTO ?', [snapshot.path]);
+      } finally {
+        await db.close();
+      }
+      await history.record(snapshot, BackupHistory.dayOf(day));
+    }
+    // The snapshot left is the newest day's: the backup's current database.
+    final X25519Identity identity = X25519Identity.generate();
+    await _writeKeyFile(folder, identity, passphrase, now);
+    final File output = File('${folder.path}/$backupFileName');
+    final BackupManifest manifest = await writeEncryptedBackup(
+      snapshot: snapshot,
+      days: history.states(),
+      mediaDir: mediaDir,
+      recipient: identity.recipient,
+      output: output,
+      createdAt: now,
+    );
+    out.writeln(
+      'Kopia: ${_mb(await output.length())}, stanów dni: ${manifest.history.length}',
+    );
+    for (final BackupDayEntry d in manifest.history) {
+      final DataState s = await _stateOf(
+        File('${folder.path}/${d.path}'),
+        mediaDir,
+      );
+      out.writeln(
+        '  ${d.day}: spotkania ${s.rowCounts['meetings']}, odcisk ${d.dataFingerprint.substring(0, 16)}',
+      );
+    }
+    out.writeln('Odcisk w kopii: ${manifest.dataFingerprint.substring(0, 16)}');
+    return true;
+  } finally {
+    if (await snapshot.exists()) await snapshot.delete();
+    final Directory days = Directory('${folder.path}/$backupHistoryDirName');
+    if (await days.exists()) await days.delete(recursive: true);
+  }
+}
+
+/// Deletes the [count] meetings with the highest ids, with everything that points at them.
+Future<void> _deleteNewestMeetings(FriendsheetDatabase db, int count) async {
+  if (count == 0) return;
+  const String newest = 'SELECT id FROM meetings ORDER BY id DESC LIMIT ?';
+  for (final String table in [
+    'notes',
+    'meeting_persons',
+    'meeting_activities',
+    'meeting_media',
+  ]) {
+    await db.customStatement(
+      'DELETE FROM $table WHERE meeting_id IN ($newest)',
+      [count],
+    );
+  }
+  await db.customStatement('DELETE FROM meetings WHERE id IN ($newest)', [
+    count,
+  ]);
 }
 
 /// The unpacked backup in [folder] against its manifest: the file list, every size and SHA-256, `integrity_check`

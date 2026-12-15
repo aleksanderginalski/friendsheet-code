@@ -7,6 +7,7 @@ import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:friendsheet/app/data_rows.dart';
 import 'package:friendsheet/app/data_state_screen.dart';
 import 'package:friendsheet/backup/backup_settings.dart';
 import 'package:friendsheet/data/data_location.dart';
@@ -72,14 +73,10 @@ Future<void> _reveal(WidgetTester tester, Finder finder) async {
 
 /// The value shown on the row of [label] (spec: label on the left, value on the right).
 String _valueOf(WidgetTester tester, String label) {
-  // The screen's own row widget: label and value side by side, or the value under the label (review U1).
+  // The screen's own row widget: label and value side by side, or the value under the label (review U1). ISSUE-007
+  // moved it to data_rows.dart as `LabelValueRow`, unchanged.
   final Finder row = find
-      .ancestor(
-        of: find.text(label),
-        matching: find.byWidgetPredicate(
-          (w) => w.runtimeType.toString() == '_Row',
-        ),
-      )
+      .ancestor(of: find.text(label), matching: find.byType(LabelValueRow))
       .first;
   return tester
       .widgetList<Text>(find.descendant(of: row, matching: find.byType(Text)))

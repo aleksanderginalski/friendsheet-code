@@ -5,17 +5,34 @@ import 'package:drift/drift.dart' show TableUpdate;
 import 'package:flutter/material.dart';
 
 import '../backup/backup_service.dart';
+import '../backup/restore_service.dart';
 import '../data/data_location.dart';
 import '../data/database.dart';
 import '../import/copy_documents.dart';
 import 'data_state_screen.dart';
+import 'restore_notice.dart';
+import 'restore_screen.dart';
 import 'start_screen.dart';
+
+/// Everything that holds the open database — built at the start and again after a restore (`main.dart`).
+class AppData {
+  const AppData({
+    required this.database,
+    required this.backup,
+    required this.restore,
+  });
+
+  final FriendsheetDatabase database;
+  final BackupService backup;
+  final RestoreService restore;
+}
 
 /// Friendsheet — a private journal of one person's friendships.
 ///
 /// The look comes with ISSUE-008; until then Flutter's own light and dark themes, following the phone's setting.
 /// [database] is opened by `main.dart` before the first frame (ISSUE-004); the "Stan danych" screen is the first to
-/// read it (ISSUE-005). While the app runs, every write through drift asks for a background backup (ISSUE-006).
+/// read it (ISSUE-005). While the app runs, every write through drift asks for a background backup (ISSUE-006). After a
+/// restore (ISSUE-007) the app opens its data again through [reopen] and starts over on "Stan danych" with the notice.
 class FriendsheetApp extends StatefulWidget {
   const FriendsheetApp({
     super.key,
@@ -24,6 +41,8 @@ class FriendsheetApp extends StatefulWidget {
     required this.documents,
     required this.cacheDirectory,
     required this.backup,
+    this.restore,
+    this.reopen,
   });
 
   final FriendsheetDatabase database;
@@ -35,17 +54,30 @@ class FriendsheetApp extends StatefulWidget {
 
   final BackupService backup;
 
+  /// The restore behind ⋮ → "Odtwórz z kopii"; without it (tests of other screens) the menu has no such item.
+  final RestoreService? restore;
+
+  /// Opens the data again after a restore replaced it (`main.dart`).
+  final Future<AppData> Function()? reopen;
+
   @override
   State<FriendsheetApp> createState() => _FriendsheetAppState();
 }
 
 class _FriendsheetAppState extends State<FriendsheetApp> {
-  late final StreamSubscription<Set<TableUpdate>> _changes;
+  late FriendsheetDatabase _database = widget.database;
+  late BackupService _backup = widget.backup;
+  late RestoreService? _restore = widget.restore;
+  late StreamSubscription<Set<TableUpdate>> _changes;
+
+  /// A new generation rebuilds every screen on the new data; nothing keeps the closed database.
+  int _generation = 0;
+  RestoreNotice? _notice;
 
   @override
   void initState() {
     super.initState();
-    _changes = widget.backup.watchChanges();
+    _changes = _backup.watchChanges();
   }
 
   @override
@@ -54,23 +86,59 @@ class _FriendsheetAppState extends State<FriendsheetApp> {
     super.dispose();
   }
 
+  /// After a restore (or one interrupted after the old database was closed): the data on disk is the old or the new,
+  /// never neither — open whichever it is and start over on "Stan danych" (vault 05_DESIGN/stan-danych.md #1a).
+  Future<void> _reload(RestoreNotice notice) async {
+    final AppData data = await widget.reopen!();
+    if (!mounted) return;
+    unawaited(_changes.cancel());
+    setState(() {
+      _database = data.database;
+      _backup = data.backup;
+      _restore = data.restore;
+      _changes = _backup.watchChanges();
+      _generation++;
+      _notice = notice;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
+    final RestoreService? restore = _restore;
+    Widget dataState({RestoreNotice? notice}) => DataStateScreen(
+      database: _database,
+      location: widget.location,
+      documents: widget.documents,
+      cacheDirectory: widget.cacheDirectory,
+      backup: _backup,
+      notice: notice,
+    );
+    Widget start() => StartScreen(
+      dataStateScreen: (_) => dataState(),
+      restoreScreen: restore == null || widget.reopen == null
+          ? null
+          : (_) => RestoreScreen(
+              restore: restore,
+              database: _database,
+              location: widget.location,
+              onRestored: _reload,
+            ),
+    );
     return MaterialApp(
+      key: ValueKey<int>(_generation),
       title: 'Friendsheet',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(brightness: Brightness.light),
       darkTheme: ThemeData(brightness: Brightness.dark),
       themeMode: ThemeMode.system,
-      home: StartScreen(
-        dataStateScreen: (_) => DataStateScreen(
-          database: widget.database,
-          location: widget.location,
-          documents: widget.documents,
-          cacheDirectory: widget.cacheDirectory,
-          backup: widget.backup,
-        ),
-      ),
+      // No `home`: Flutter refuses it next to `onGenerateInitialRoutes` (Grobing ISSUE-009). The start screen is the
+      // only named route; after a restore "Stan danych" opens on top of it with the notice.
+      onGenerateRoute: (_) => MaterialPageRoute<void>(builder: (_) => start()),
+      onGenerateInitialRoutes: (_) => [
+        MaterialPageRoute<void>(builder: (_) => start()),
+        if (_notice != null)
+          MaterialPageRoute<void>(builder: (_) => dataState(notice: _notice)),
+      ],
     );
   }
 }

@@ -9,6 +9,7 @@ import 'backup_documents.dart';
 import 'backup_service.dart';
 import 'backup_settings.dart';
 import 'data_stamp.dart';
+import 'restore_swap.dart';
 
 /// One run of the background backup (ISSUE-006; Grobing's ISSUE-010) in the worker's engine (`BackupWorker` in
 /// `BackgroundBackup.kt`). Every check that can end the run comes before the database is opened, and only a backup
@@ -23,7 +24,9 @@ import 'data_stamp.dart';
 /// 6. otherwise the same backup as the button, marked "in the background"; a failure → retry, data that changed while
 ///    it ran → again.
 ///
-/// Restore (ISSUE-007) adds its own check before 3, as in Grobing: a restore in progress → done.
+/// Restore (ISSUE-007) adds its own check before 3, as in Grobing: a committed restore waits for the app's start to
+/// finish it (`restore_swap.dart`) → done. The run never deletes the restore's staging directory: the app may be between
+/// the restore's two steps.
 Future<BackgroundRun> runBackgroundBackup({
   required Directory dataDir,
   required Directory workDir,
@@ -45,6 +48,7 @@ Future<BackgroundRun> runBackgroundBackup({
   if (await settings.read() == null) return _done;
   if (!await lock.tryAcquire()) return _retry;
   try {
+    if (restorePending(dataDir)) return _done;
     if (!await location.databaseFile.exists() ||
         _userVersion(location.databaseFile) != schemaVersion) {
       return _done;

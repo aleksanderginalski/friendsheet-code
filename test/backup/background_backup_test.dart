@@ -258,4 +258,39 @@ void main() {
       },
     );
   });
+
+  // ISSUE-007: a committed restore waits for the app's start; the background run neither backs up the data in the
+  // middle of the swap nor deletes what the app staged between the restore's two steps.
+  test(
+    'a committed restore waiting (marker): done, no backup, the staging untouched',
+    () async {
+      await configure();
+      changedAgo(const Duration(minutes: 20));
+      File('${dataDir.path}/restore.json').writeAsStringSync('{"items":[]}');
+      final Directory opened = Directory(
+        '${dataDir.path}/restore-staging/opened',
+      )..createSync(recursive: true);
+      final int before = drive.fileFor(uri).lengthSync();
+      final BackgroundRun r = await run();
+      expect(r.outcome, BackgroundOutcome.done);
+      expect(drive.fileFor(uri).lengthSync(), before);
+      expect(opened.existsSync(), isTrue);
+      expect(lock.held, isFalse);
+    },
+  );
+
+  test(
+    'between the restore\'s two steps (staging, no marker): the backup runs and leaves the staging alone',
+    () async {
+      await configure();
+      changedAgo(const Duration(minutes: 20));
+      final Directory opened = Directory(
+        '${dataDir.path}/restore-staging/opened',
+      )..createSync(recursive: true);
+      final BackgroundRun r = await run();
+      expect(r.outcome, BackgroundOutcome.done);
+      expect(drive.fileFor(uri).lengthSync(), greaterThan(0));
+      expect(opened.existsSync(), isTrue);
+    },
+  );
 }

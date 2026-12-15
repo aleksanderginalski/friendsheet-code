@@ -6,6 +6,8 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.StatFs
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
@@ -16,9 +18,11 @@ import java.io.IOException
 import java.util.concurrent.Executors
 
 /**
- * The first version's copy picked in the system "open" window (Storage Access Framework), for the import on the
- * "Stan danych" screen (ISSUE-005). Taken from Grobing's BackupDocuments.kt and cut down to reading: the app gets a
- * one-time read grant to the one file the author picks, keeps nothing and asks for no permission.
+ * Files picked in the system "open" window (Storage Access Framework): the first version's copy for the import on the
+ * "Stan danych" screen (ISSUE-005), and the backup file and the key file for the restore (ISSUE-007). Taken from
+ * Grobing's BackupDocuments.kt, reading side. The window grants read access to the one file picked — and write access
+ * when the provider supports it — and the grant can be made persistent, which only the restore does, for the backup
+ * file (`BackupDocuments.keepAccess`). No permission is asked for.
  *
  * Errors carry a code and the exception type only, never a path or file content.
  */
@@ -47,6 +51,8 @@ class CopyDocuments(
                 call.argument<Number>("maxBytes")!!.toLong(),
                 result,
             )
+            // The app's private storage, where the restore stages its files (ISSUE-007; Grobing ISSUE-009, D2).
+            "freeSpace" -> result.success(StatFs(context.filesDir.path).availableBytes)
             else -> result.notImplemented()
         }
     }
@@ -77,24 +83,36 @@ class CopyDocuments(
         return true
     }
 
-    /** The name the window showed and the size in bytes; either may be null when the provider does not know it. */
+    /**
+     * The name the window showed and the size in bytes — either may be null when the provider does not know it — and
+     * whether the provider lets the app write the document: FLAG_SUPPORTS_WRITE, not DocumentFile.canWrite(), which is
+     * also true for deletable files (Android, "Access documents and other files"; Grobing ISSUE-009).
+     */
     private fun documentInfo(uri: Uri, result: MethodChannel.Result) {
         try {
             var size: Long? = null
             var name: String? = null
-            context.contentResolver.query(
-                uri,
-                arrayOf(OpenableColumns.SIZE, OpenableColumns.DISPLAY_NAME),
-                null,
-                null,
-                null,
-            )?.use { cursor ->
+            var flags = 0
+            val isDocument = DocumentsContract.isDocumentUri(context, uri)
+            val projection = if (isDocument) {
+                arrayOf(OpenableColumns.SIZE, OpenableColumns.DISPLAY_NAME, DocumentsContract.Document.COLUMN_FLAGS)
+            } else {
+                arrayOf(OpenableColumns.SIZE, OpenableColumns.DISPLAY_NAME)
+            }
+            context.contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
                 if (cursor.moveToFirst()) {
                     if (!cursor.isNull(0)) size = cursor.getLong(0)
                     if (!cursor.isNull(1)) name = cursor.getString(1)
+                    if (isDocument && !cursor.isNull(2)) flags = cursor.getInt(2)
                 }
             }
-            result.success(mapOf("size" to size, "name" to name))
+            result.success(
+                mapOf(
+                    "size" to size,
+                    "name" to name,
+                    "writable" to (flags and DocumentsContract.Document.FLAG_SUPPORTS_WRITE != 0),
+                ),
+            )
         } catch (e: SecurityException) {
             result.error("no_access", e.javaClass.simpleName, null)
         } catch (e: Exception) {

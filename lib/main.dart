@@ -10,8 +10,11 @@ import 'backup/background_backup.dart';
 import 'backup/backup_documents.dart';
 import 'backup/backup_service.dart';
 import 'backup/backup_settings.dart';
+import 'backup/restore_service.dart';
+import 'backup/restore_swap.dart';
 import 'data/data_location.dart';
 import 'data/database.dart';
+import 'data/pre_update_snapshot.dart';
 import 'import/copy_documents.dart';
 
 Future<void> main() async {
@@ -19,29 +22,61 @@ Future<void> main() async {
   final DataLocation location = DataLocation.inDirectory(
     await getApplicationSupportDirectory(),
   );
-  // ISSUE-004: the database opens at every start, so the first start creates it and a file of another schema version
-  // stops the app here, visibly, with the file untouched (database.dart → migration).
+  final Directory cache = await getTemporaryDirectory();
+  final AppData data = await openAppData(location, cache);
+  runApp(
+    FriendsheetApp(
+      database: data.database,
+      location: location,
+      documents: const PlatformCopyDocuments(),
+      cacheDirectory: getTemporaryDirectory,
+      backup: data.backup,
+      restore: data.restore,
+      reopen: () => openAppData(location, cache),
+    ),
+  );
+}
+
+/// Opens the app's data — at the start, and again after a restore replaced it (ISSUE-007), in this order:
+/// 1. a restore committed before an interruption is finished, and leftovers of one never committed are deleted
+///    (`restore_swap.dart`): the data is the old or the new, never neither;
+/// 2. a database about to migrate leaves a snapshot first (`pre_update_snapshot.dart`, ISSUE-007 condition 4);
+/// 3. the database opens (ISSUE-004).
+Future<AppData> openAppData(DataLocation location, Directory cache) async {
+  final Directory dataDir = location.databaseFile.parent;
+  await completePendingRestore(dataDir);
+  takePreUpdateSnapshot(
+    database: location.databaseFile,
+    dir: preUpdateSnapshotDir(dataDir),
+  );
+  // A file of another schema version stops the app here, visibly, with the file untouched (database.dart → migration).
   final FriendsheetDatabase database = await openAppDatabase(location);
   const PlatformBackground background = PlatformBackground();
+  final BackupSettingsStore settings = BackupSettingsStore(
+    backupSettingsFile(location),
+  );
   final BackupService backup = BackupService(
     database: database,
     location: location,
-    workDir: _backupWorkDir(await getTemporaryDirectory()),
-    settings: BackupSettingsStore(backupSettingsFile(location)),
+    workDir: _backupWorkDir(cache),
+    settings: settings,
     documents: const PlatformBackupDocuments(),
     lock: background,
     background: background,
   );
-  // The start is a trigger too (ISSUE-006): it catches any change that no write notified. In the background, so the
-  // first screen does not wait for it.
+  // The start is a trigger too (ISSUE-006): it catches any change that no write notified — after a restore, the restored
+  // data. In the background, so the first screen does not wait for it.
   unawaited(backup.requestBackgroundOnStart());
-  runApp(
-    FriendsheetApp(
+  return AppData(
+    database: database,
+    backup: backup,
+    restore: RestoreService(
+      dataDir: dataDir,
       database: database,
-      location: location,
+      settings: settings,
       documents: const PlatformCopyDocuments(),
-      cacheDirectory: getTemporaryDirectory,
-      backup: backup,
+      backupDocuments: const PlatformBackupDocuments(),
+      lock: background,
     ),
   );
 }
@@ -63,7 +98,8 @@ Directory _backupWorkDir(Directory cache) => Directory('${cache.path}/backup');
 
 /// The background backup (ISSUE-006): `BackupWorker` in `BackgroundBackup.kt` runs this in a headless engine, with the
 /// time of the first unsaved change (ms since the epoch) as the only argument. Nothing in Dart calls it, so
-/// `vm:entry-point` keeps it in release builds.
+/// `vm:entry-point` keeps it in release builds. It never finishes a restore (only the app's start does): the app may be
+/// between the restore's two steps.
 @pragma('vm:entry-point')
 Future<void> backgroundBackupMain(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();

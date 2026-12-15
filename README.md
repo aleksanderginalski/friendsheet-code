@@ -84,8 +84,11 @@ Schemat w kodzie: `lib/data/database.dart`.
   3. dopisz krok w `onUpgrade`, w jednej transakcji z `PRAGMA user_version`, i uruchom testy.
 
   Wersja bez kroku migracji (także baza nowsza niż aplikacja) kończy się błędem przy otwarciu i zostawia plik bez zmian. **Schemat v1
-  (`drift_schemas/friendsheet/drift_schema_v1.json`) jest punktem odniesienia** dla testów każdej następnej wersji. Zmiana schematu nie
-  trafia na telefon z prawdziwymi danymi, zanim aplikacja nie robi migawki bazy sprzed zmiany (ISSUE-007).
+  (`drift_schemas/friendsheet/drift_schema_v1.json`) jest punktem odniesienia** dla testów każdej następnej wersji.
+- **Migawka przed zmianą bazy** (`lib/data/pre_update_snapshot.dart`, wzór Grobinga): zanim nowa wersja aplikacji zmigruje bazę, start
+  zapisuje jej kopię w starej wersji jako `pre-update/friendsheet-vN.db` obok bazy (`VACUUM INTO` do pliku `.partial`, potem zmiana
+  nazwy). Zostają 3 najnowsze. W logach jedna linia bez danych: `FRIENDSHEET_SNAPSHOT vN -> vM <bajty> B`. Migawka nie wchodzi do kopii,
+  odcisku ani znacznika zmian, a odtworzenie jej nie rusza. Poprawiona wersja aplikacji może z niej odzyskać dane po nieudanej migracji.
 - **Kształt kopii pierwszej wersji:** `dart run tool/copy_shape.dart <plik kopii>` wypisuje ścieżki pól, typy i liczby, nigdy wartości.
   Kopia leży poza repozytorium i tam zostaje.
 - **Gdzie leży baza:** `friendsheet.db` w prywatnym folderze aplikacji (`lib/data/data_location.dart`). Aplikacja otwiera ją przy każdym
@@ -115,6 +118,25 @@ była kopia** (`lib/backup/`, moduł z Grobinga plus historia). Decyzja i format
 - **Kopia systemowa Androida jest wyłączona** (`allowBackup="false"` i `res/xml/data_extraction_rules.xml`): dane aplikacji nie trafiają
   na konto Google ani na nowy telefon bez szyfrowania. WorkManager dokłada do manifestu `WAKE_LOCK`, `ACCESS_NETWORK_STATE`,
   `RECEIVE_BOOT_COMPLETED` i `FOREGROUND_SERVICE`; żadne z nich nie daje dostępu do sieci.
+- **Odtworzenie** (⋮ na ekranie startowym → „Odtwórz z kopii”, `lib/app/restore_screen.dart`, `lib/backup/restore_service.dart`) ma dwa
+  kroki:
+  1. **„Otwórz kopię”**: plik kopii i plik klucza z systemowego okna „Otwórz” i hasło. Kopia jest odszyfrowana i rozpakowana do
+     `restore-staging/` w prywatnym folderze aplikacji i sprawdzona: sumy i rozmiary z manifestem, `integrity_check`, wersja, liczby,
+     odcisk, a każdy stan dnia `quick_check` i liczby. Dane w telefonie nie są ruszane. Nowsza kopia (schemat albo format) jest odrzucana
+     z prośbą o aktualizację.
+  2. **„Odtwórz stan z …”**: wybrany stan (najnowszy albo dzień ze stanów, sprawdzony odciskiem z manifestu) przechodzi zwykłe migracje
+     w katalogu tymczasowym. Potem zastępuje `friendsheet.db`, `media/` i `history/` (`lib/backup/restore_swap.dart`).
+
+  - **Podmiana ze znacznikiem:** `restore.json` to punkt zatwierdzenia. Start aplikacji (`main.dart`) najpierw dokańcza podmianę
+    z czekającym znacznikiem, a bez znacznika usuwa resztki. Przerwanie w dowolnym miejscu zostawia stare dane albo nowe, nigdy żadne.
+    Kopia w tle przy znaczniku nic nie robi.
+  - **Stany dni po odtworzeniu:** stany z telefonu i z kopii razem (w tym samym dniu wygrywa kopia), 30 najnowszych. Następna kopia
+    nie zetrze więc historii z Dysku.
+  - **Kopia po odtworzeniu:** telefon z konfiguracją zostaje przy swojej. Świeży telefon pisze dalej tym samym kluczem do pliku,
+    z którego odtworzono, jeśli dostawca pozwala na zapis. Jeśli nie, kopia zostaje nieskonfigurowana.
+  - **Miejsce:** budżet odczytu i rozpakowania liczy się z wolnego miejsca minus 200 MB, nie z rozmiaru od dostawcy, bo ten bywa
+    nieaktualny.
+  - Blokada danych jest brana w każdym kroku osobno.
 - **Otwarcie na komputerze bez aplikacji** — oficjalne [`age`](https://github.com/FiloSottile/age), zwykły `tar` (w Windows wbudowany)
   i dowolny SQLite. Tylko poza repozytoriami; po obejrzeniu usuń:
 
@@ -133,8 +155,13 @@ była kopia** (`lib/backup/`, moduł z Grobinga plus historia). Decyzja i format
   dart run tool/backup_check.dart verify <rozpakowany folder>                     # manifest, integrity_check, liczby, odciski
   ```
 
-  Narzędzie wypisuje same liczby, rozmiary i odciski. `measure` liczy rozmiar kopii z 31 stanami. Folder usuń po sprawdzeniu: leżą
-  w nim dane i klucz, który je otwiera.
+  Narzędzie wypisuje same liczby, rozmiary i odciski. `measure` liczy rozmiar kopii z 31 stanami. Z trzecim argumentem, **testowym**
+  hasłem, `write` zapisuje też `friendsheet-klucz.age`, więc kopię otwiera ekran odtworzenia. Folder usuń po sprawdzeniu: leżą w nim dane
+  i klucz, który je otwiera.
+- **Wymyślona kopia z 12 dniami** do sprawdzania odtworzenia na emulatorze:
+  `dart run tool/write_fake_copy.dart <kopia.json> --full`, potem
+  `dart run tool/backup_check.dart fake <kopia.json> <folder> <testowe hasło>`. W najnowszym dniu brakuje 17 spotkań, a dzień wcześniej
+  ma je wszystkie.
 
 ## Import z pierwszej wersji
 

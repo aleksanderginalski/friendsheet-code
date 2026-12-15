@@ -5,7 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:friendsheet/backup/age/age.dart';
 import 'package:friendsheet/backup/backup_archive.dart';
 
-import '../../tool/backup_check.dart' show runMeasure, runVerify, runWrite;
+import '../../tool/backup_check.dart'
+    show runFake, runMeasure, runVerify, runWrite;
 import '../support/backup_fakes.dart';
 import '../support/fake_copy.dart';
 
@@ -99,6 +100,71 @@ void main() {
     expect(await runVerify(opened, verify), isFalse);
     expect(verify.toString(), contains('NIEZGODNE pliki = manifest'));
   });
+
+  // ISSUE-007: with a TEST passphrase, `write` also writes the key file the restore screen asks for (the data gate D2
+  // of ISSUE-007), and `fake` makes the made-up backup of 12 days for the emulator.
+  test(
+    'write with a test passphrase: the key file opens with it and holds the backup\'s key',
+    () async {
+      final Directory folder = Directory('${dir.path}/kopia-haslo');
+      final StringBuffer out = StringBuffer();
+      expect(
+        await runWrite(copyFile(), folder, out, passphrase: 'testowe haslo'),
+        isTrue,
+      );
+      final X25519Identity fromKey = await identityFromKeyFile(
+        File('${folder.path}/$backupKeyFileName'),
+        'testowe haslo',
+      );
+      final X25519Identity fromTest = X25519Identity.parse(
+        File('${folder.path}/test-tozsamosc.txt').readAsLinesSync().singleWhere(
+          (l) => l.startsWith('AGE-SECRET-KEY-1'),
+        ),
+      );
+      expect(fromKey.recipient.encode(), fromTest.recipient.encode());
+      expectNoValueOfTheCopy(out.toString());
+    },
+  );
+
+  test(
+    'fake: 12 days, the newest lost meetings the day before has, numbers only, nothing in the clear left',
+    () async {
+      final Directory folder = Directory('${dir.path}/fake');
+      final StringBuffer out = StringBuffer();
+      expect(
+        await runFake(copyFile(), folder, 'testowe haslo', out),
+        isTrue,
+        reason: '$out',
+      );
+      expect(
+        folder.listSync().map((e) => e.uri.pathSegments.last).toSet(),
+        {backupFileName, backupKeyFileName},
+        reason: 'no snapshot nor day state in the clear',
+      );
+      final Directory opened = Directory('${dir.path}/fake-otwarta');
+      await openBackupFile(
+        File('${folder.path}/$backupFileName'),
+        await identityFromKeyFile(
+          File('${folder.path}/$backupKeyFileName'),
+          'testowe haslo',
+        ),
+        opened,
+      );
+      final BackupManifest manifest = manifestIn(opened);
+      expect(manifest.history, hasLength(12));
+      final List<String> lines = out
+          .toString()
+          .split('\n')
+          .where((l) => l.contains(': spotkania '))
+          .toList();
+      expect(lines, hasLength(12));
+      int meetings(String line) =>
+          int.parse(RegExp(r'spotkania (\d+)').firstMatch(line)!.group(1)!);
+      expect(meetings(lines.last), lessThan(meetings(lines[10])));
+      expectNoValueOfTheCopy(out.toString());
+    },
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
 
   test('measure: the 50 MB threshold, numbers only', () async {
     final StringBuffer out = StringBuffer();

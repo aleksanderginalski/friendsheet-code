@@ -37,6 +37,9 @@ class FakeCopyDocuments implements CopyDocuments {
   int? lastMaxBytes;
   File? lastTarget;
 
+  /// Free bytes in the app's storage (ISSUE-007: the restore checks it; the import does not).
+  int free = 1 << 34;
+
   static const String uri = 'content://testowy.dostawca/document/kopia';
 
   @override
@@ -65,4 +68,7 @@ class FakeCopyDocuments implements CopyDocuments {
     if (readError != null) throw PlatformException(code: readError!);
     await target.writeAsString(content!);
   }
+
+  @override
+  Future<int> freeSpace() async => free;
 }
