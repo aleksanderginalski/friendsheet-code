@@ -3,7 +3,8 @@
 **Prywatny dziennik znajomości jednej osoby, na Androida.** Spotkanie zapisujesz w minutę, a po latach szybko wracasz do tego,
 kto był, co się działo i jak to wyglądało.
 
-> **Stan:** początek budowy, czyli pusta aplikacja z przypiętym Flutterem, podpisem wydania i blokadą danych osobowych. Co dalej:
+> **Stan:** początek budowy, czyli aplikacja bez ekranów z przypiętym Flutterem, podpisem wydania, blokadą danych osobowych i schematem
+> bazy (jeszcze pustej). Co dalej:
 > [backlog w vaulcie](https://github.com/aleksanderginalski/friendsheet-vault/blob/main/backlog/BACKLOG.md).
 
 ## Dlaczego nowa wersja
@@ -56,6 +57,37 @@ flutter analyze
 flutter test
 flutter run            # debug — tylko emulator
 ```
+
+## Baza danych
+
+SQLite przez `drift`. Model, mapa pól pierwszej wersji i decyzje są w vaulcie:
+[`04_ARCHITECTURE/data-model.md`](https://github.com/aleksanderginalski/friendsheet-vault/blob/main/04_ARCHITECTURE/data-model.md).
+Schemat w kodzie: `lib/data/database.dart`.
+
+- **`sqlite3` dołącza własny SQLite** (build hooks), więc wersja SQLite nie zależy od Androida w telefonie. Przy pierwszym budowaniu
+  hook pobiera gotową bibliotekę z wydań `sqlite3.dart` na GitHubie i sprawdza jej SHA-256 zapisane w paczce. Uprawnienie `INTERNET`
+  dla aplikacji nie jest do tego potrzebne: pobiera komputer, nie telefon.
+- **`drift` i `drift_dev` są przypięte parą** (`pubspec.yaml`, komentarz): przypięty Flutter trzyma `analyzer` na 10.x. Zmiana jednej bez
+  drugiej psuje generowanie kodu i weryfikator migracji.
+- **Czas:** chwile to tekst ISO-8601 w UTC z mikrosekundami (`build.yaml`), a dzień spotkania to data `RRRR-MM-DD`. Zapisuj zawsze
+  `DateTime` w UTC: lokalny `drift` zapisze z przesunięciem strefy i odczyta jako lokalny.
+- **Po każdej zmianie tabel:**
+
+  ```sh
+  dart run build_runner build      # database.g.dart — commitujesz razem ze zmianą
+  ```
+
+- **Zmiana schematu = migracja, nigdy „usuń i stwórz od nowa”:**
+  1. podbij `currentSchemaVersion` w `FriendsheetDatabase`;
+  2. `dart run drift_dev make-migrations`: zapisuje schemat nowej wersji w `drift_schemas/friendsheet/` i generuje testy migracji
+     w `test/drift/friendsheet/`;
+  3. dopisz krok w `onUpgrade`, w jednej transakcji z `PRAGMA user_version`, i uruchom testy.
+
+  Wersja bez kroku migracji (także baza nowsza niż aplikacja) kończy się błędem przy otwarciu i zostawia plik bez zmian. **Schemat v1
+  (`drift_schemas/friendsheet/drift_schema_v1.json`) jest punktem odniesienia** dla testów każdej następnej wersji. Zmiana schematu nie
+  trafia na telefon z prawdziwymi danymi, zanim aplikacja nie robi migawki bazy sprzed zmiany (ISSUE-007).
+- **Kształt kopii pierwszej wersji:** `dart run tool/copy_shape.dart <plik kopii>` wypisuje ścieżki pól, typy i liczby, nigdy wartości.
+  Kopia leży poza repozytorium i tam zostaje.
 
 ## Podpis wydania
 

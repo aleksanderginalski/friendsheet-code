@@ -1,0 +1,14 @@
+# drift code generation and guided migrations (README → Baza danych). `make-migrations` keeps one schema export per
+# version in drift_schemas/friendsheet/ and the migration tests in test/drift/friendsheet/.
+targets:
+  $default:
+    builders:
+      drift_dev:
+        options:
+          databases:
+            friendsheet: lib/data/database.dart
+          schema_dir: drift_schemas/
+          test_dir: test/drift/
+          # Instants as ISO-8601 text in UTC with microseconds, not unix seconds (ADR-002): the old data has full
+          # microseconds, and the text reads in any SQLite browser. Changing this later is a migration of every column.
+          store_date_time_values_as_text: true

@@ -17,11 +17,19 @@ dependencies:
   flutter:
     sdk: flutter
   cupertino_icons: ^1.0.8
+  # Database (vault 04_ARCHITECTURE/data-model.md → Stack). drift and drift_dev are pinned as a pair: the pinned Flutter
+  # holds analyzer at 10.x, so drift_dev cannot go past 2.34.0, and drift 2.34.1+ breaks that drift_dev (the schema dump
+  # and migration verifier stop compiling) — measured in Grobing on the same SDK. Move both together, after an SDK decision.
+  drift: 2.34.0
+  # Bundles its own SQLite through build hooks, so the SQLite version does not depend on the phone's Android.
+  sqlite3: ^3.5.2
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  drift_dev: 2.34.0
+  build_runner: ^2.15.1
 
 flutter:
   uses-material-design: true
