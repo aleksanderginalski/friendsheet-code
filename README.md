@@ -3,8 +3,8 @@
 **Prywatny dziennik znajomości jednej osoby, na Androida.** Spotkanie zapisujesz w minutę, a po latach szybko wracasz do tego,
 kto był, co się działo i jak to wyglądało.
 
-> **Stan:** początek budowy, czyli aplikacja bez ekranów z przypiętym Flutterem, podpisem wydania, blokadą danych osobowych, schematem
-> bazy i importem z pierwszej wersji (jeszcze bez przycisku: ten dojdzie z ekranem „Stan danych”). Co dalej:
+> **Stan:** początek budowy: przypięty Flutter, podpis wydania, blokada danych osobowych, schemat bazy, import z pierwszej wersji
+> i pierwszy ekran, „Stan danych”, z którego wczytuje się kopię. Co dalej:
 > [backlog w vaulcie](https://github.com/aleksanderginalski/friendsheet-vault/blob/main/backlog/BACKLOG.md).
 
 ## Dlaczego nowa wersja
@@ -92,6 +92,9 @@ Schemat w kodzie: `lib/data/database.dart`.
   starcie. Plik innej wersji schematu zatrzymuje start i zostaje bez zmian.
 - **Odcisk danych** (`lib/data/data_state.dart`, definicja z Grobinga bez zmian): SHA-256 z treści wszystkich tabel, razem z `id`,
   i plików zdjęć. Ten sam odcisk znaczy te same dane. Zmiana definicji unieważnia każdy odcisk zapisany wcześniej.
+- **Ekran „Stan danych”** (⋮ na ekranie startowym, `lib/app/data_state_screen.dart`) pokazuje osiem liczb, wersję bazy, pierwsze
+  16 znaków odcisku, liczby wszystkich tabel i datę ostatniej kopii. Kopia przyjdzie z ISSUE-006. Do tego czasu ekran pokazuje
+  „jeszcze nie było” i uwagę, która wraca też po 7 dniach bez kopii.
 
 ## Import z pierwszej wersji
 
@@ -106,6 +109,14 @@ Aplikacja przenosi dane z kopii konta Firebase pierwszej wersji (`lib/import/`).
   regule (waga, nazwa do 50 znaków, dwa poziomy aktywności, pary wzajemne) i gdy w bazie jest coś, czego w żadnej kopii nie ma.
   Komunikat podaje rodzaj rekordu, pole i liczbę, nigdy wartość.
 - **Dzień spotkania** liczy się według polskiego kalendarza (`lib/import/polish_day.dart`), nigdy według strefy urządzenia.
+- **W aplikacji:** ⋮ → „Stan danych” → „Wczytaj kopię” otwiera systemowe okno „Otwórz” (bez wtyczki i bez uprawnień,
+  `CopyDocuments.kt`). Aplikacja dostaje jednorazowy odczyt wybranego pliku. Plik trafia na czas importu do jej pamięci podręcznej
+  i jest stamtąd usuwany, także na początku następnego importu, gdyby poprzedni przerwało zabicie aplikacji. Limit wynosi 50 MB.
+  Po imporcie ekran pokazuje 17 liczb kontrolnych „w pliku” obok „w aplikacji”, nazwę pliku i czas wczytywania. Przy odmowie pokazuje
+  listę problemów. Pliku kopii aplikacja nie zmienia.
+- **Wymyślona kopia do wczytania na emulatorze:** `dart run tool/write_fake_copy.dart <plik> [--full | --broken]`. Mała kopia
+  pochodzi z testów. `--full` ma liczby i rozmiar prawdziwej (1029 spotkań, ok. 1,3 MB), a `--broken` zawiera nieznane pole, więc
+  import ją odrzuca. Plik zapisuj poza repozytorium i wgraj go do folderu Pobrane emulatora: `adb push <plik> /sdcard/Download/`.
 - **Sprawdzenie na prawdziwej kopii — tylko na tym komputerze:**
 
   ```sh

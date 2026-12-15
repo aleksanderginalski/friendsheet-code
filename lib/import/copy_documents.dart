@@ -1,0 +1,59 @@
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+
+/// What the system says about a picked document.
+class DocumentInfo {
+  const DocumentInfo({this.name, this.size});
+
+  /// The name the window showed, for the screen; null when the provider does not say.
+  final String? name;
+
+  /// Bytes, or null when the provider does not know (remote files may not).
+  final int? size;
+}
+
+/// The first version's copy, picked by the author in the system "open" window (Storage Access Framework) — taken from
+/// Grobing's `documents.dart` and cut down to reading (ISSUE-005). No plugin and no permission: the app gets a
+/// one-time read grant to the one file picked and keeps nothing.
+abstract interface class CopyDocuments {
+  /// Opens the "open" window; the document's URI, or null when the author closes the window.
+  Future<String?> openDocument();
+
+  Future<DocumentInfo> documentInfo(String uri);
+
+  /// Copies [uri] into [target]; fails with code `too_large` once more than [maxBytes] arrive and leaves no partial
+  /// [target] behind. Other codes: `not_found`, `no_access`, `read_failed`.
+  Future<void> readFile(String uri, File target, {required int maxBytes});
+}
+
+/// [CopyDocuments] over the native channel in `CopyDocuments.kt`.
+class PlatformCopyDocuments implements CopyDocuments {
+  const PlatformCopyDocuments();
+
+  static const MethodChannel _channel = MethodChannel(
+    'com.friendsheet.journal/documents',
+  );
+
+  @override
+  Future<String?> openDocument() =>
+      _channel.invokeMethod<String>('openDocument');
+
+  @override
+  Future<DocumentInfo> documentInfo(String uri) async {
+    final Map<Object?, Object?> info = (await _channel
+        .invokeMapMethod<Object?, Object?>('documentInfo', {'uri': uri}))!;
+    return DocumentInfo(
+      name: info['name'] as String?,
+      size: info['size'] as int?,
+    );
+  }
+
+  @override
+  Future<void> readFile(String uri, File target, {required int maxBytes}) =>
+      _channel.invokeMethod<void>('readFile', {
+        'uri': uri,
+        'path': target.path,
+        'maxBytes': maxBytes,
+      });
+}
