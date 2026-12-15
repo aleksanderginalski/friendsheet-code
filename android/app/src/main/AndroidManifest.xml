@@ -1,13 +1,20 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- No <uses-permission> at all: no INTERNET (PROJECT_BRIEF §Security). The backup leaves the phone
+    <!-- No <uses-permission> here: no INTERNET (PROJECT_BRIEF §Security). The backup leaves the phone
          through the Drive app, not through Friendsheet. The debug and profile manifests add INTERNET for
-         the Flutter tools (hot reload, breakpoints); release builds do not have it. -->
+         the Flutter tools (hot reload, breakpoints); release builds do not have it. WorkManager (the
+         background backup, ISSUE-006) merges in WAKE_LOCK, ACCESS_NETWORK_STATE, RECEIVE_BOOT_COMPLETED
+         and FOREGROUND_SERVICE — none of them reaches the network. -->
     <!-- The label differs from the first version's "Friendsheet" while both apps are on the phone
          (ISSUE-002 D2); it may change with any release, unlike the application ID. -->
+    <!-- allowBackup and dataExtractionRules (ISSUE-006, vault ADR-004): neither Android's cloud backup
+         nor the device-to-device transfer carries the app's data unencrypted. The one way off the phone
+         is the app's own encrypted backup. -->
     <application
         android:label="Friendsheet 2"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules">
         <activity
             android:name=".MainActivity"
             android:exported="true"

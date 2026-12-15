@@ -3,8 +3,8 @@
 **Prywatny dziennik znajomości jednej osoby, na Androida.** Spotkanie zapisujesz w minutę, a po latach szybko wracasz do tego,
 kto był, co się działo i jak to wyglądało.
 
-> **Stan:** początek budowy: przypięty Flutter, podpis wydania, blokada danych osobowych, schemat bazy, import z pierwszej wersji
-> i pierwszy ekran, „Stan danych”, z którego wczytuje się kopię. Co dalej:
+> **Stan:** początek budowy: przypięty Flutter, podpis wydania, blokada danych osobowych, schemat bazy, import z pierwszej wersji,
+> pierwszy ekran, „Stan danych”, z którego wczytuje się kopię, i zaszyfrowana kopia zapasowa ze stanami z 30 dni. Co dalej:
 > [backlog w vaulcie](https://github.com/aleksanderginalski/friendsheet-vault/blob/main/backlog/BACKLOG.md).
 
 ## Dlaczego nowa wersja
@@ -93,8 +93,48 @@ Schemat w kodzie: `lib/data/database.dart`.
 - **Odcisk danych** (`lib/data/data_state.dart`, definicja z Grobinga bez zmian): SHA-256 z treści wszystkich tabel, razem z `id`,
   i plików zdjęć. Ten sam odcisk znaczy te same dane. Zmiana definicji unieważnia każdy odcisk zapisany wcześniej.
 - **Ekran „Stan danych”** (⋮ na ekranie startowym, `lib/app/data_state_screen.dart`) pokazuje osiem liczb, wersję bazy, pierwsze
-  16 znaków odcisku, liczby wszystkich tabel i datę ostatniej kopii. Kopia przyjdzie z ISSUE-006. Do tego czasu ekran pokazuje
-  „jeszcze nie było” i uwagę, która wraca też po 7 dniach bez kopii.
+  16 znaków odcisku, liczby wszystkich tabel i stan kopii zapasowej (niżej). Uwaga wraca, gdy kopii nie było, gdy ma ponad 7 dni
+  i gdy ostatnia próba się nie udała.
+
+## Kopia zapasowa
+
+Jeden zaszyfrowany plik w Dysku Google autora, nadpisywany przy każdej kopii, a w nim także **stany bazy z 30 ostatnich dni, w których
+była kopia** (`lib/backup/`, moduł z Grobinga plus historia). Decyzja i format w vaulcie:
+[`ADR-004`](https://github.com/aleksanderginalski/friendsheet-vault/blob/main/04_ARCHITECTURE/decisions/ADR-004-backup-format-and-history.md),
+[`backup-format.md`](https://github.com/aleksanderginalski/friendsheet-vault/blob/main/04_ARCHITECTURE/backup-format.md).
+
+- **Trzy rzeczy otwierają kopię:** plik kopii (`friendsheet-kopia.age`), plik klucza (`friendsheet-klucz.age`) i hasło. W telefonie jest
+  tylko klucz publiczny, więc kopia w tle nie potrzebuje hasła. Utrata hasła albo pliku klucza = utrata kopii.
+- **Konfiguracja raz:** ⋮ → „Stan danych” → „Skonfiguruj kopię” → hasło dwa razy → dwa systemowe okna „Zapisz jako” (plik klucza, plik
+  kopii) → pierwsza kopia. Okna to Storage Access Framework (`BackupDocuments.kt`): bez wtyczki, bez kluczy API, bez `INTERNET`.
+- **Potem sama:** każdy zapis do bazy, udany import i start aplikacji zamawiają kopię w tle (`BackgroundBackup.kt`, Jetpack WorkManager).
+  Rusza po 10 minutach ciszy, najpóźniej godzinę po pierwszej zmianie, a dokładny termin wyznacza Android. Przycisk „Zrób kopię teraz”
+  robi ją od razu. Kopia, konfiguracja i wczytanie kopii pierwszej wersji mają wspólną blokadę danych, więc nigdy nie idą naraz.
+- **Stany dni** leżą w telefonie w `history/` obok bazy, poza odciskiem. Każda kopia zapisuje dzisiejszy stan (zastępuje wcześniejszy
+  z tego samego dnia) i zabiera wszystkie. Zostaje 30 najnowszych dni.
+- **Kopia systemowa Androida jest wyłączona** (`allowBackup="false"` i `res/xml/data_extraction_rules.xml`): dane aplikacji nie trafiają
+  na konto Google ani na nowy telefon bez szyfrowania. WorkManager dokłada do manifestu `WAKE_LOCK`, `ACCESS_NETWORK_STATE`,
+  `RECEIVE_BOOT_COMPLETED` i `FOREGROUND_SERVICE`; żadne z nich nie daje dostępu do sieci.
+- **Otwarcie na komputerze bez aplikacji** — oficjalne [`age`](https://github.com/FiloSottile/age), zwykły `tar` (w Windows wbudowany)
+  i dowolny SQLite. Tylko poza repozytoriami; po obejrzeniu usuń:
+
+  ```sh
+  age -d -i friendsheet-klucz.age -o kopia.tar.gz friendsheet-kopia.age   # pyta o hasło do pliku klucza
+  mkdir kopia && tar -xzf kopia.tar.gz -C kopia                            # friendsheet.db, history/, manifest.json
+  ```
+
+  W PowerShellu wynik `age` zapisuj przez `-o`, nie przez `>`: przekierowanie zmienia plik binarny w tekst.
+- **Sprawdzenie na prawdziwej kopii — tylko na tym komputerze, w folderze poza repozytoriami:**
+
+  ```sh
+  dart run tool/backup_check.dart write  <plik kopii pierwszej wersji> <folder>   # kopia z TESTOWYM kluczem
+  age -d -i <folder>/test-tozsamosc.txt -o <folder>/kopia.tar.gz <folder>/friendsheet-kopia.age
+  tar -xzf <folder>/kopia.tar.gz -C <rozpakowany folder>
+  dart run tool/backup_check.dart verify <rozpakowany folder>                     # manifest, integrity_check, liczby, odciski
+  ```
+
+  Narzędzie wypisuje same liczby, rozmiary i odciski. `measure` liczy rozmiar kopii z 31 stanami. Folder usuń po sprawdzeniu: leżą
+  w nim dane i klucz, który je otwiera.
 
 ## Import z pierwszej wersji
 

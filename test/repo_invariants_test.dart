@@ -132,4 +132,56 @@ void main() {
       expect(manifest, isNot(contains('android.permission.INTERNET')));
     },
   );
+
+  // ISSUE-006 (vault ADR-004): Android's own cloud backup and device-to-device transfer carry none of the app's data —
+  // allowBackup="false" alone does not stop D2D on Android 12+, hence the rules, every domain excluded in both.
+  test(
+    'Android\'s own backup is off: allowBackup="false" and rules that exclude every domain in both sections',
+    () {
+      final String manifest = _read(
+        'android/app/src/main/AndroidManifest.xml',
+      ).replaceAll(RegExp('<!--.*?-->', dotAll: true), '');
+      expect(manifest, contains('android:allowBackup="false"'));
+      expect(
+        manifest,
+        contains('android:dataExtractionRules="@xml/data_extraction_rules"'),
+      );
+      final String rules = _read(
+        'android/app/src/main/res/xml/data_extraction_rules.xml',
+      ).replaceAll(RegExp('<!--.*?-->', dotAll: true), '');
+      const List<String> domains = [
+        'root',
+        'file',
+        'database',
+        'sharedpref',
+        'external',
+        'device_root',
+        'device_file',
+        'device_database',
+        'device_sharedpref',
+      ];
+      for (final String section in ['cloud-backup', 'device-transfer']) {
+        final String body = RegExp(
+          '<$section>(.*?)</$section>',
+          dotAll: true,
+        ).firstMatch(rules)!.group(1)!;
+        expect(body, isNot(contains('<include')), reason: section);
+        for (final String domain in domains) {
+          expect(
+            body,
+            contains('<exclude domain="$domain" path="." />'),
+            reason: '$section: $domain',
+          );
+        }
+      }
+    },
+  );
+
+  // ISSUE-006: the backup's crypto is pinned exactly, like Grobing's — a new version is a reviewed change, gated by
+  // the official age vectors and CLI, never a `pub upgrade`.
+  test('the backup\'s crypto packages are pinned exactly', () {
+    final String pubspec = _read('pubspec.yaml');
+    expect(pubspec, contains('\n  cryptography: 2.9.0\n'));
+    expect(pubspec, contains('\n  pointycastle: 4.0.0\n'));
+  });
 }

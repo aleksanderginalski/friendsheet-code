@@ -2,6 +2,9 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import '../backup/backup_archive.dart';
+import '../backup/backup_service.dart';
+import '../backup/backup_settings.dart';
 import '../data/data_location.dart';
 import '../data/data_state.dart';
 import '../data/database.dart';
@@ -9,10 +12,13 @@ import '../import/copy_documents.dart';
 import '../import/firebase_copy.dart';
 import '../import/import_from_document.dart';
 import '../import/importer.dart';
+import 'backup_setup_screen.dart';
+import 'warning_box.dart';
 
 /// "Stan danych" (ISSUE-005; vault 05_DESIGN/stan-danych.md): the numbers, the schema version, the data fingerprint
-/// and the last backup — what the author checks to know the app has everything — and the import of the first
-/// version's copy with the file's numbers next to the app's. The look is Flutter's default Material until ISSUE-008:
+/// and the backup — what the author checks to know the app has everything — and the import of the first version's
+/// copy with the file's numbers next to the app's. ISSUE-006 makes the backup section real: setup, "Zrób kopię
+/// teraz", the last success and the last failed attempt. The look is Flutter's default Material until ISSUE-008:
 /// colours only from the theme's colour scheme.
 class DataStateScreen extends StatefulWidget {
   const DataStateScreen({
@@ -21,7 +27,7 @@ class DataStateScreen extends StatefulWidget {
     required this.location,
     required this.documents,
     required this.cacheDirectory,
-    this.lastBackupAt,
+    required this.backup,
     this.now = DateTime.now,
   });
 
@@ -32,8 +38,8 @@ class DataStateScreen extends StatefulWidget {
   /// Where the picked copy is held during the import (the app's temporary directory).
   final Future<Directory> Function() cacheDirectory;
 
-  /// The last successful backup; null until ISSUE-006 makes backups.
-  final DateTime? lastBackupAt;
+  /// The backup: its state for the section, its actions, and the data lock the import shares with it.
+  final BackupService backup;
 
   final DateTime Function() now;
 
@@ -84,28 +90,67 @@ String? backupWarning(DateTime? lastSuccess, DateTime now) {
   return 'ostatnia kopia ma ${age.inDays} dni. Zmiany z tego czasu nie mają kopii poza telefonem.';
 }
 
-class _DataStateScreenState extends State<DataStateScreen> {
+class _DataStateScreenState extends State<DataStateScreen>
+    with WidgetsBindingObserver {
   late Future<DataState> _state = _read();
+  late Future<BackupSettings?> _backup = widget.backup.readSettings();
+
+  /// The backup state last read; null until the first read ends (`settings` itself is null when not configured).
+  ({BackupSettings? settings})? _knownBackup;
   bool _importing = false;
   DocumentImport? _result;
   final GlobalKey _resultKey = GlobalKey();
 
+  /// "Zrób kopię teraz" runs (#8b).
+  bool _backingUp = false;
+
+  /// Why "Zrób kopię teraz" could not start (#8d), until the next tap or leaving the screen.
+  String? _backupNotice;
+
   Future<DataState> _read() =>
       readDataState(widget.database, mediaDir: widget.location.mediaDir);
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// Back in the app: a background backup may have finished meanwhile (decision D8 — no "Odśwież" button).
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _rereadBackup();
+  }
+
+  void _rereadBackup() {
+    if (!mounted) return;
+    // A block body: an arrow would return the Future to setState.
+    setState(() {
+      _backup = widget.backup.readSettings();
+    });
+  }
 
   /// The system window is open or the import runs: another tap does nothing (review U4 — without this, a second tap
   /// before the window covers the screen got the channel's "busy" and showed a refusal for a window already closed).
   bool _busy = false;
 
   Future<void> _import() async {
-    if (_busy) return;
+    if (_busy || _backingUp) return;
     _busy = true;
+    setState(() {});
     final DocumentImport result;
     try {
       result = await importFromDocument(
         widget.database,
         widget.documents,
         await widget.cacheDirectory(),
+        lock: widget.backup.lock,
         onPicked: () {
           // A new file is on its way: the last result no longer describes the app's data.
           if (mounted) {
@@ -115,6 +160,7 @@ class _DataStateScreenState extends State<DataStateScreen> {
             });
           }
         },
+        onImported: widget.backup.requestBackgroundIfChanged,
       );
     } finally {
       _busy = false;
@@ -126,6 +172,7 @@ class _DataStateScreenState extends State<DataStateScreen> {
       if (result is! ImportCancelled) {
         _result = result;
         _state = _read();
+        _backup = widget.backup.readSettings();
       }
     });
     if (result is ImportCancelled) return;
@@ -231,24 +278,78 @@ class _DataStateScreenState extends State<DataStateScreen> {
     ];
   }
 
+  /// "Zrób kopię teraz" (#8b): the outcome lands in the backup settings, which the section reads again; only a backup
+  /// that could not start (already running, the lock held) is told under the button (#8d).
+  Future<void> _backUpNow() async {
+    setState(() {
+      _backingUp = true;
+      _backupNotice = null;
+    });
+    try {
+      await widget.backup.backUpNow();
+    } on BackupException catch (e) {
+      if (mounted) setState(() => _backupNotice = e.message);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _backingUp = false;
+          _backup = widget.backup.readSettings();
+        });
+      }
+    }
+  }
+
+  Future<void> _setUp({required bool replacesExisting}) async {
+    setState(() => _backupNotice = null);
+    await Navigator.of(context).push(
+      MaterialPageRoute<bool>(
+        builder: (_) => BackupSetupScreen(
+          backup: widget.backup,
+          replacesExisting: replacesExisting,
+        ),
+      ),
+    );
+    _rereadBackup();
+  }
+
   List<Widget> _backupSection(BuildContext context) {
-    final DateTime? last = widget.lastBackupAt;
-    final DateTime now = widget.now();
-    final String? warning = backupWarning(last, now);
     return [
       const _SectionHeader('Kopia zapasowa'),
-      _Row(
-        label: 'Ostatnia udana kopia',
-        value: last == null ? 'jeszcze nie było' : _formatLocal(last),
+      FutureBuilder<BackupSettings?>(
+        future: _backup,
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return _BackupBody(
+              readError: snapshot.error.runtimeType.toString(),
+              settings: null,
+              now: widget.now(),
+              busy: _busy || _importing,
+              backingUp: _backingUp,
+              notice: _backupNotice,
+              onSetUp: () => _setUp(replacesExisting: false),
+              onSetUpAgain: () => _setUp(replacesExisting: true),
+              onBackUpNow: _backUpNow,
+            );
+          }
+          if (snapshot.connectionState == ConnectionState.done) {
+            _knownBackup = (settings: snapshot.data);
+          }
+          // While the state is read again (after an action, on return to the app), the last known one stays: a
+          // section that vanished for a moment would make everything below it jump (qa, ISSUE-006).
+          final ({BackupSettings? settings})? known = _knownBackup;
+          if (known == null) return const SizedBox.shrink();
+          return _BackupBody(
+            settings: known.settings,
+            now: widget.now(),
+            busy: _busy || _importing,
+            backingUp: _backingUp,
+            notice: _backupNotice,
+            onSetUp: () => _setUp(replacesExisting: false),
+            onSetUpAgain: () => _setUp(replacesExisting: true),
+            onBackUpNow: _backUpNow,
+          );
+        },
       ),
-      if (last != null && warning == null)
-        Text(
-          _ago(last, now),
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
-        ),
-      if (warning != null) _Warning(warning),
     ];
   }
 
@@ -281,36 +382,191 @@ class _DataStateScreenState extends State<DataStateScreen> {
       else
         FilledButton(
           style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-          // A database that cannot be read cannot show what the import would replace (spec: States).
-          onPressed: canImport ? _import : null,
+          // A database that cannot be read cannot show what the import would replace (spec: States); a backup that runs
+          // from this screen holds the data lock (ISSUE-006).
+          onPressed: canImport && !_backingUp ? _import : null,
           child: const Text('Wczytaj kopię'),
         ),
       if (_result != null)
         KeyedSubtree(key: _resultKey, child: _ResultPanel(_result!)),
     ];
   }
+}
 
-  static String _two(int v) => v.toString().padLeft(2, '0');
+String _two(int v) => v.toString().padLeft(2, '0');
 
-  static String _formatLocal(DateTime time) {
-    final DateTime t = time.toLocal();
-    return '${t.year}-${_two(t.month)}-${_two(t.day)} ${_two(t.hour)}:${_two(t.minute)}';
-  }
+/// `RRRR-MM-DD GG:MM` in the phone's time.
+String _formatLocal(DateTime time) {
+  final DateTime t = time.toLocal();
+  return '${t.year}-${_two(t.month)}-${_two(t.day)} ${_two(t.hour)}:${_two(t.minute)}';
+}
 
-  /// "dziś", "wczoraj" or "N dni temu", by the phone's calendar.
-  static String _ago(DateTime last, DateTime now) {
-    final DateTime a = last.toLocal();
-    final DateTime b = now.toLocal();
-    final int days = DateTime.utc(
-      b.year,
-      b.month,
-      b.day,
-    ).difference(DateTime.utc(a.year, a.month, a.day)).inDays;
-    return switch (days) {
-      <= 0 => 'dziś',
-      1 => 'wczoraj',
-      _ => '$days dni temu',
-    };
+/// "dziś", "wczoraj" or "N dni temu", by the phone's calendar.
+String _ago(DateTime last, DateTime now) {
+  final DateTime a = last.toLocal();
+  final DateTime b = now.toLocal();
+  final int days = DateTime.utc(
+    b.year,
+    b.month,
+    b.day,
+  ).difference(DateTime.utc(a.year, a.month, a.day)).inDays;
+  return switch (days) {
+    <= 0 => 'dziś',
+    1 => 'wczoraj',
+    _ => '$days dni temu',
+  };
+}
+
+/// "N dni, od RRRR-MM-DD" (#7a); one day is "1 dzień".
+String backupDaysLabel(int days, String oldestDay) =>
+    '${days == 1 ? '1 dzień' : '$days dni'}, od $oldestDay';
+
+/// The sentences of the warning (#8), in their order: (1) the failed attempt, when it is later than the last success;
+/// (2) the age of the backup ([backupWarning]). Empty when there is nothing to warn about.
+List<String> backupWarningSentences(BackupSettings? settings, DateTime now) => [
+  if (settings != null && settings.lastAttemptFailed)
+    'ostatnia próba kopii (${_formatLocal(settings.lastFailureAt!)}) nie powiodła się: ${settings.lastFailure}',
+  ?backupWarning(settings?.lastSuccessAt, now),
+];
+
+/// The backup section under its header (vault 05_DESIGN/stan-danych.md #7–#8d): the last success, the day states, the
+/// two sentences on Drive and timing, the warning, and the actions. [readError] = `backup.json` could not be read: only
+/// "Skonfiguruj kopię od nowa" stays, because only it repairs that.
+class _BackupBody extends StatelessWidget {
+  const _BackupBody({
+    required this.settings,
+    required this.now,
+    required this.busy,
+    required this.backingUp,
+    required this.notice,
+    required this.onSetUp,
+    required this.onSetUpAgain,
+    required this.onBackUpNow,
+    this.readError,
+  });
+
+  final BackupSettings? settings;
+  final DateTime now;
+
+  /// The import's window is open or the import runs: no backup action.
+  final bool busy;
+  final bool backingUp;
+  final String? notice;
+  final VoidCallback onSetUp;
+  final VoidCallback onSetUpAgain;
+  final VoidCallback onBackUpNow;
+  final String? readError;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final TextStyle? help = theme.textTheme.bodyMedium?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    final TextStyle? error = theme.textTheme.bodyMedium?.copyWith(
+      color: theme.colorScheme.error,
+    );
+    final Widget setUpAgain = Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: TextButton(
+        style: TextButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+        onPressed: busy || backingUp ? null : onSetUpAgain,
+        child: const Text('Skonfiguruj kopię od nowa'),
+      ),
+    );
+
+    if (readError != null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Text(
+              'Nie udało się odczytać stanu kopii ($readError).',
+              style: error,
+            ),
+          ),
+          setUpAgain,
+        ],
+      );
+    }
+
+    final BackupSettings? s = settings;
+    final DateTime? last = s?.lastSuccessAt;
+    final List<String> warning = backupWarningSentences(s, now);
+    final bool fresh = last != null && backupWarning(last, now) == null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _Row(
+          label: 'Ostatnia udana kopia',
+          value: last == null
+              ? 'jeszcze nie było'
+              : '${_formatLocal(last)}${s!.lastSuccessInBackground ? ' (w tle)' : ''}',
+        ),
+        if (fresh) Text(_ago(last, now), style: help),
+        if (s?.lastSuccessDays case final int days when days > 0)
+          _Row(
+            label: 'Stany bazy w kopii',
+            value: backupDaysLabel(days, s!.lastSuccessOldestDay ?? '—'),
+          ),
+        if (s != null) ...[
+          const SizedBox(height: 4),
+          Text(
+            'Kopia jest zapisana w Dysku na telefonie. Do chmury wysyła ją aplikacja Dysk — Friendsheet nie '
+            'widzi, kiedy.',
+            style: help,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Kopia w tle: ok. 10 minut po ostatniej zmianie, przy dłuższej pracy co godzinę; dokładny termin '
+            'wyznacza Android.',
+            style: help,
+          ),
+        ],
+        if (warning.isNotEmpty) WarningBox(warning),
+        const SizedBox(height: 12),
+        if (s == null)
+          OutlinedButton(
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size.fromHeight(48),
+            ),
+            onPressed: busy ? null : onSetUp,
+            child: const Text('Skonfiguruj kopię'),
+          )
+        else ...[
+          if (backingUp)
+            const SizedBox(
+              height: 48,
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 24,
+                    height: 24,
+                    child: CircularProgressIndicator(strokeWidth: 3),
+                  ),
+                  SizedBox(width: 16),
+                  Expanded(child: Text('Robię kopię…')),
+                ],
+              ),
+            )
+          else
+            OutlinedButton(
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(48),
+              ),
+              onPressed: busy ? null : onBackUpNow,
+              child: const Text('Zrób kopię teraz'),
+            ),
+          if (notice != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(notice!, style: error),
+            ),
+          setUpAgain,
+        ],
+      ],
+    );
   }
 }
 
@@ -400,50 +656,6 @@ class _Row extends StatelessWidget {
             children: [labelText, valueText],
           );
         },
-      ),
-    );
-  }
-}
-
-/// The warning of AC-4: colour, an icon and the word "Uwaga:" — never the colour alone.
-class _Warning extends StatelessWidget {
-  const _Warning(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final ColorScheme colors = Theme.of(context).colorScheme;
-    final TextStyle? style = Theme.of(
-      context,
-    ).textTheme.bodyMedium?.copyWith(color: colors.onErrorContainer);
-    return Container(
-      margin: const EdgeInsets.only(top: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: colors.errorContainer,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(Icons.warning_amber_rounded, color: colors.onErrorContainer),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text.rich(
-              TextSpan(
-                children: [
-                  const TextSpan(
-                    text: 'Uwaga: ',
-                    style: TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  TextSpan(text: text),
-                ],
-              ),
-              style: style,
-            ),
-          ),
-        ],
       ),
     );
   }

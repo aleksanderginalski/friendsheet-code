@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -6,18 +7,22 @@ import 'package:friendsheet/data/database.dart';
 import 'package:friendsheet/import/import_from_document.dart';
 import 'package:friendsheet/import/importer.dart';
 
+import '../support/backup_fakes.dart';
 import '../support/database_helpers.dart';
 import '../support/fake_copy.dart';
 import '../support/fake_documents.dart';
 
 // ISSUE-005: the import from the "Stan danych" screen — the picked file copied to the cache, imported, the copy
 // deleted; every way out leaves the data as it was unless the import committed. On made-up copies only.
+// ISSUE-006: the import holds the data lock the backup holds, and a committed import asks for a backup.
 void main() {
   late FriendsheetDatabase db;
   late Directory cache;
+  late FakeDataLock lock;
   setUp(() async {
     db = memoryDatabase();
     cache = await Directory.systemTemp.createTemp('friendsheet_cache_');
+    lock = FakeDataLock();
   });
   tearDown(() async {
     await db.close();
@@ -46,6 +51,7 @@ void main() {
         db,
         documents,
         cache,
+        lock: lock,
         onPicked: () => picked++,
       );
 
@@ -72,6 +78,7 @@ void main() {
       db,
       FakeCopyDocuments(),
       cache,
+      lock: lock,
       onPicked: () => picked++,
     );
     expect(result, isA<ImportCancelled>());
@@ -83,7 +90,7 @@ void main() {
     'a cache copy left by a killed import is deleted at the start of the next one',
     () async {
       cacheCopy().writeAsStringSync('{"testowy": "pozostałość"}');
-      await importFromDocument(db, FakeCopyDocuments(), cache);
+      await importFromDocument(db, FakeCopyDocuments(), cache, lock: lock);
       expect(cacheCopy().existsSync(), isFalse);
     },
   );
@@ -109,6 +116,8 @@ void main() {
               readError: e.key,
             ),
             cache,
+
+            lock: lock,
           );
           expect(result, isA<ImportReadFailed>());
           final ImportReadFailed failed = result as ImportReadFailed;
@@ -127,6 +136,7 @@ void main() {
           db,
           FakeCopyDocuments(openError: 'busy'),
           cache,
+          lock: lock,
           onPicked: () => picked++,
         );
         expect(
@@ -143,6 +153,8 @@ void main() {
       db,
       FakeCopyDocuments(content: jsonEncode(fakeCopy()), infoError: true),
       cache,
+
+      lock: lock,
     );
     final ImportDone done = result as ImportDone;
     expect(done.report.imported, isTrue);
@@ -161,6 +173,8 @@ void main() {
         db,
         FakeCopyDocuments(content: jsonEncode(broken)),
         cache,
+
+        lock: lock,
       );
       final ImportDone done = result as ImportDone;
       expect(done.report.imported, isFalse);
@@ -187,6 +201,8 @@ void main() {
         db,
         FakeCopyDocuments(content: jsonEncode(fakeCopy())),
         cache,
+
+        lock: lock,
       );
       expect(result, isA<ImportFailed>());
       final ImportFailed failed = result as ImportFailed;
@@ -196,4 +212,123 @@ void main() {
       expect(cacheCopy().existsSync(), isFalse);
     },
   );
+
+  group('ISSUE-006: the data lock and the backup', () {
+    test(
+      'a backup holds the lock: a refusal with the busy message, no window opens, the data as it was',
+      () async {
+        final String before = await importEarlierData();
+        await lock.tryAcquire(); // the background backup
+        final FakeCopyDocuments documents = FakeCopyDocuments(
+          content: jsonEncode(fakeCopy()),
+        );
+        int picked = 0;
+        int asked = 0;
+        final DocumentImport result = await importFromDocument(
+          db,
+          documents,
+          cache,
+          lock: lock,
+          onPicked: () => picked++,
+          onImported: () async => asked++,
+        );
+        expect(result, isA<ImportReadFailed>());
+        expect(
+          (result as ImportReadFailed).message,
+          'Trwa kopia w tle — spróbuj za chwilę.',
+        );
+        expect(result.name, isNull, reason: 'no file was picked');
+        expect(documents.opened, 0);
+        expect(picked, 0);
+        expect(asked, 0);
+        expect(lock.held, isTrue, reason: 'the backup still holds it');
+        expect(await fingerprintOf(db), before);
+      },
+    );
+
+    test(
+      'the lock is held from before the window to the end, then released',
+      () async {
+        final FakeCopyDocuments documents = FakeCopyDocuments(
+          content: jsonEncode(fakeCopy()),
+        );
+        bool heldInWindow = false;
+        documents.openGate = Completer<void>();
+        final Future<DocumentImport> running = importFromDocument(
+          db,
+          documents,
+          cache,
+          lock: lock,
+        );
+        await Future<void>.delayed(Duration.zero);
+        heldInWindow = lock.held;
+        documents.openGate!.complete();
+        await running;
+        expect(heldInWindow, isTrue);
+        expect(lock.held, isFalse);
+        expect(lock.acquired, 1);
+      },
+    );
+
+    test(
+      'released after every outcome: closed window, refusal, failure',
+      () async {
+        await importFromDocument(db, FakeCopyDocuments(), cache, lock: lock);
+        expect(lock.held, isFalse, reason: 'window closed');
+        final Map<String, Object?> broken = fakeCopy();
+        data(broken, 'meetings', meetingId(1))['testowePole'] = 'Wymyślona';
+        await importFromDocument(
+          db,
+          FakeCopyDocuments(content: jsonEncode(broken)),
+          cache,
+          lock: lock,
+        );
+        expect(lock.held, isFalse, reason: 'refusal');
+        await db.customStatement(
+          'CREATE TRIGGER testowy_blad BEFORE INSERT ON notes '
+          "BEGIN SELECT RAISE(ABORT, 'Testowy błąd zapisu'); END",
+        );
+        await importFromDocument(
+          db,
+          FakeCopyDocuments(content: jsonEncode(fakeCopy())),
+          cache,
+          lock: lock,
+        );
+        expect(lock.held, isFalse, reason: 'failure');
+      },
+    );
+
+    test(
+      'only a committed import asks for a backup — its writes notify no drift stream',
+      () async {
+        int asked = 0;
+        Future<void> ask() async => asked++;
+        await importFromDocument(
+          db,
+          FakeCopyDocuments(content: jsonEncode(fakeCopy())),
+          cache,
+          lock: lock,
+          onImported: ask,
+        );
+        expect(asked, 1);
+        await importFromDocument(
+          db,
+          FakeCopyDocuments(),
+          cache,
+          lock: lock,
+          onImported: ask,
+        );
+        final Map<String, Object?> broken = fakeCopy();
+        data(broken, 'meetings', meetingId(1))['testowePole'] = 'Wymyślona';
+        await importFromDocument(
+          db,
+          FakeCopyDocuments(content: jsonEncode(broken)),
+          cache,
+          lock: lock,
+          onImported: ask,
+        );
+        expect(asked, 1, reason: 'closed window and refusal ask nothing');
+      },
+    );
+  });
 }

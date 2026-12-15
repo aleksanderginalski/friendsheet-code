@@ -4,21 +4,26 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:friendsheet/app/data_state_screen.dart';
 import 'package:friendsheet/app/friendsheet_app.dart';
+import 'package:friendsheet/backup/backup_settings.dart';
 import 'package:friendsheet/data/data_location.dart';
 import 'package:friendsheet/data/database.dart';
 
+import 'support/backup_fakes.dart';
 import 'support/database_helpers.dart';
 import 'support/fake_documents.dart';
 
 // ISSUE-002 AC-2: the app starts and shows its name; the look comes with ISSUE-008, until then Flutter's light and
 // dark themes, chosen by the phone's setting. ISSUE-005: the database comes from main.dart, and the ⋮ menu of the start
-// screen leads to "Stan danych" (decision D1 = A).
+// screen leads to "Stan danych" (decision D1 = A). ISSUE-006: while the app runs, a write through drift asks for a
+// background backup.
 void main() {
   late FriendsheetDatabase db;
   late Directory dir;
+  late FakeBackgroundBackups background;
   setUp(() async {
     db = memoryDatabase();
     dir = await Directory.systemTemp.createTemp('friendsheet_start_');
+    background = FakeBackgroundBackups();
   });
   tearDown(() async {
     await db.close();
@@ -30,6 +35,46 @@ void main() {
     location: DataLocation.inDirectory(dir),
     documents: FakeCopyDocuments(),
     cacheDirectory: () async => dir,
+    backup: backupServiceIn(
+      dir,
+      db,
+      FakeBackupDocuments(Directory('${dir.path}/drive')),
+      background: background,
+    ),
+  );
+
+  testWidgets(
+    'ISSUE-006: a write through drift asks for a background backup once the backup is configured',
+    (tester) async {
+      await tester.runAsync(
+        () => BackupSettingsStore(File('${dir.path}/data/backup.json')).write(
+          const BackupSettings(
+            recipient: 'age1test',
+            documentUri: 'content://fake/kopia',
+          ),
+        ),
+      );
+      await tester.pumpWidget(app());
+      // The write goes through drift; its notice reaches the app's subscription, which reads files — real I/O, so the
+      // test lets real time pass between frames.
+      await tester.runAsync(
+        () => db
+            .into(db.persons)
+            .insert(
+              PersonsCompanion.insert(
+                firstName: 'Testowa',
+                createdAt: DateTime.utc(2026, 12, 15),
+              ),
+            ),
+      );
+      for (int i = 0; i < 200 && background.requests == 0; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 5)),
+        );
+        await tester.pump();
+      }
+      expect(background.requests, greaterThanOrEqualTo(1));
+    },
   );
 
   testWidgets('FriendsheetApp starts with its name on the screen', (

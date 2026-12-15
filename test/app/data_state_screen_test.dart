@@ -8,11 +8,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:friendsheet/app/data_state_screen.dart';
+import 'package:friendsheet/backup/backup_settings.dart';
 import 'package:friendsheet/data/data_location.dart';
 import 'package:friendsheet/data/data_state.dart';
 import 'package:friendsheet/data/database.dart';
 import 'package:friendsheet/import/importer.dart';
 
+import '../support/backup_fakes.dart';
 import '../support/database_helpers.dart';
 import '../support/fake_copy.dart';
 import '../support/fake_documents.dart';
@@ -99,12 +101,14 @@ void main() {
   late Directory dir;
   late DataLocation location;
   late Directory cache;
+  late FakeBackupDocuments drive;
 
   setUp(() async {
     db = memoryDatabase();
     dir = await Directory.systemTemp.createTemp('friendsheet_state_');
     location = DataLocation.inDirectory(dir);
     cache = await Directory('${dir.path}/cache').create();
+    drive = FakeBackupDocuments(Directory('${dir.path}/drive'));
   });
   tearDown(() async {
     await db.close();
@@ -113,10 +117,17 @@ void main() {
 
   final DateTime now = DateTime.utc(2026, 12, 15, 12);
 
+  /// The backup's state as the app keeps it: `backup.json` next to the database of [backupServiceIn].
+  Future<void> backupState(WidgetTester tester, BackupSettings settings) =>
+      tester.runAsync(
+        () => BackupSettingsStore(
+          File('${dir.path}/data/backup.json'),
+        ).write(settings),
+      );
+
   Widget app({
     FriendsheetDatabase? database,
     FakeCopyDocuments? documents,
-    DateTime? lastBackupAt,
     ThemeMode mode = ThemeMode.light,
     double textScale = 1,
   }) => MaterialApp(
@@ -134,7 +145,7 @@ void main() {
       location: location,
       documents: documents ?? FakeCopyDocuments(),
       cacheDirectory: () async => cache,
-      lastBackupAt: lastBackupAt,
+      backup: backupServiceIn(dir, database ?? db, drive, clock: () => now),
       now: () => now,
     ),
   );
@@ -142,6 +153,17 @@ void main() {
   Future<void> open(WidgetTester tester, Widget widget) async {
     await tester.pumpWidget(widget);
     await _until(tester, () => find.text('Wersja bazy').evaluate().isNotEmpty);
+    // ISSUE-006: the backup section is part of the first state too — `backup.json` read from disk — once the list
+    // builds it (at large text it lies below what the list builds).
+    await _until(
+      tester,
+      () =>
+          find.text('Kopia zapasowa', skipOffstage: false).evaluate().isEmpty ||
+          find
+              .text('Ostatnia udana kopia', skipOffstage: false)
+              .evaluate()
+              .isNotEmpty,
+    );
   }
 
   Future<void> importWith(
@@ -716,7 +738,16 @@ void main() {
     ) async {
       _phone(tester);
       final DateTime last = now.subtract(const Duration(days: 3));
-      await open(tester, app(lastBackupAt: last));
+      await backupState(
+        tester,
+        BackupSettings(
+          recipient: 'age1test',
+          documentUri: 'content://fake/kopia',
+          lastSuccessAt: last,
+        ),
+      );
+      await open(tester, app());
+      await _until(tester, () => find.text('3 dni temu').evaluate().isNotEmpty);
       await _reveal(tester, find.text('Ostatnia udana kopia'));
       final DateTime local = last.toLocal();
       String two(int v) => v.toString().padLeft(2, '0');
@@ -732,9 +763,21 @@ void main() {
       tester,
     ) async {
       _phone(tester);
-      await open(
+      await backupState(
         tester,
-        app(lastBackupAt: now.subtract(const Duration(days: 12))),
+        BackupSettings(
+          recipient: 'age1test',
+          documentUri: 'content://fake/kopia',
+          lastSuccessAt: now.subtract(const Duration(days: 12)),
+        ),
+      );
+      await open(tester, app());
+      await _until(
+        tester,
+        () => find
+            .textContaining('ostatnia kopia ma 12 dni.')
+            .evaluate()
+            .isNotEmpty,
       );
       await _reveal(tester, find.byIcon(Icons.warning_amber_rounded));
       expect(find.textContaining('ostatnia kopia ma 12 dni.'), findsOneWidget);

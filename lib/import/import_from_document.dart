@@ -4,10 +4,15 @@
 // Interrupted anywhere, the data stays as it was: the cache copy is not the data, and the import is one transaction
 // (importer.dart). A cache copy left behind by a killed app is deleted at the start of the next import. The picked
 // file is only read.
+//
+// ISSUE-006: the import holds the data lock from before the window to its end, like every backup, so it never runs
+// into a backup reading the same database file; a committed import asks for a background backup, because its
+// `customStatement` writes notify no drift stream.
 import 'dart:io';
 
 import 'package:flutter/services.dart';
 
+import '../backup/background.dart';
 import '../data/database.dart';
 import 'copy_documents.dart';
 import 'importer.dart';
@@ -61,8 +66,34 @@ class ImportDone extends DocumentImport {
 
 /// Opens the system window and imports the picked copy into [db], with [cacheDir] for the temporary copy.
 ///
-/// [onPicked] is called once a file is picked, before anything is read — the screen shows its progress from then on.
+/// [lock] is the data lock the backup holds too: taken before the window opens, released at the end; taken elsewhere
+/// → a refusal with [dataBusyMessage], before any window. [onPicked] is called once a file is picked, before anything
+/// is read — the screen shows its progress from then on. [onImported] is called after a committed import, for the
+/// backup.
 Future<DocumentImport> importFromDocument(
+  FriendsheetDatabase db,
+  CopyDocuments documents,
+  Directory cacheDir, {
+  required DataLock lock,
+  void Function()? onPicked,
+  Future<void> Function()? onImported,
+}) async {
+  if (!await lock.tryAcquire()) {
+    return const ImportReadFailed(dataBusyMessage);
+  }
+  final DocumentImport result;
+  try {
+    result = await _importLocked(db, documents, cacheDir, onPicked: onPicked);
+  } finally {
+    await lock.release();
+  }
+  if (result is ImportDone && result.report.imported) {
+    await onImported?.call();
+  }
+  return result;
+}
+
+Future<DocumentImport> _importLocked(
   FriendsheetDatabase db,
   CopyDocuments documents,
   Directory cacheDir, {

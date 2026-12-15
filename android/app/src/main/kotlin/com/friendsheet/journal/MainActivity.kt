@@ -6,18 +6,29 @@ import io.flutter.embedding.engine.FlutterEngine
 
 class MainActivity : FlutterActivity() {
     private var documents: CopyDocuments? = null
+    private var backupDocuments: BackupDocuments? = null
+    private var background: BackgroundChannel? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        val messenger = flutterEngine.dartExecutor.binaryMessenger
+        val startForResult = { intent: Intent, requestCode: Int -> startActivityForResult(intent, requestCode) }
         // The system "open" window for the first version's copy (ISSUE-005).
-        documents = CopyDocuments(applicationContext, flutterEngine.dartExecutor.binaryMessenger) { intent, requestCode ->
-            startActivityForResult(intent, requestCode)
-        }
+        documents = CopyDocuments(applicationContext, messenger, startForResult)
+        // The backup's "save as" windows and writes, and the data lock with the background backup (ISSUE-006).
+        backupDocuments = BackupDocuments(applicationContext, messenger, startForResult)
+        background = BackgroundChannel(applicationContext, messenger)
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        // An engine destroyed in the middle of an import or a backup must not keep the data lock.
+        background?.releaseLock()
+        super.cleanUpFlutterEngine(flutterEngine)
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        if (documents?.onActivityResult(requestCode, resultCode, data) != true) {
-            super.onActivityResult(requestCode, resultCode, data)
-        }
+        if (documents?.onActivityResult(requestCode, resultCode, data) == true) return
+        if (backupDocuments?.onActivityResult(requestCode, resultCode, data) == true) return
+        super.onActivityResult(requestCode, resultCode, data)
     }
 }

@@ -77,3 +77,11 @@ gradle.taskGraph.whenReady {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // The background backup (ISSUE-006, as Grobing's ISSUE-010): Jetpack WorkManager directly, no Flutter plugin — the
+    // worker starts its own headless engine with the backup's channels. 2.11.x needs minSdk 23 (ours is
+    // flutter.minSdkVersion). Adds WAKE_LOCK, ACCESS_NETWORK_STATE, RECEIVE_BOOT_COMPLETED and FOREGROUND_SERVICE to the
+    // merged manifest — never INTERNET (PROJECT_BRIEF §Security).
+    implementation("androidx.work:work-runtime:2.11.2")
+}
