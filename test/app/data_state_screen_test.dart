@@ -243,42 +243,27 @@ void main() {
       expect(_valueOf(tester, 'Zdjęcia'), '0');
     });
 
-    testWidgets('"Wszystkie tabele": every table and the photo files', (
-      tester,
-    ) async {
-      _phone(tester);
-      await tester.runAsync(() => importCopy(db, fakeCopy()));
-      await open(tester, app());
-      await tester.tap(find.text('Wszystkie tabele'));
-      await tester.pump(const Duration(milliseconds: 500));
-      final DataState state = (await tester.runAsync(
-        () => readDataState(db, mediaDir: location.mediaDir),
-      ))!;
-      expect(state.rowCounts.keys.toSet(), dataStateTableLabels.keys.toSet());
-      for (final MapEntry<String, String> e in dataStateTableLabels.entries) {
-        await _reveal(tester, find.text(e.value).last);
-        expect(
-          tester
-              .widgetList<Text>(
-                find.descendant(
-                  of: find
-                      .ancestor(
-                        of: find.text(e.value).last,
-                        matching: find.byType(Row),
-                      )
-                      .first,
-                  matching: find.byType(Text),
-                ),
-              )
-              .last
-              .data,
-          '${state.rowCounts[e.key]}',
-          reason: e.value,
-        );
-      }
-      await _reveal(tester, find.text('Pliki zdjęć'));
-      expect(_valueOf(tester, 'Pliki zdjęć'), '0');
-    });
+    testWidgets(
+      'ISSUE-030: no "Wszystkie tabele" (spec D2) — yet the fingerprint still counts all 15 tables and the photo files',
+      (tester) async {
+        // Tall enough that the list builds every row down to the backup section: an absent row is absent, not unbuilt.
+        _phone(tester, size: const Size(1080, 9000));
+        await tester.runAsync(() => importCopy(db, fakeCopy()));
+        await open(tester, app());
+        expect(find.text('Kopia zapasowa'), findsOneWidget);
+        expect(find.text('Wszystkie tabele'), findsNothing);
+        expect(find.byType(ExpansionTile), findsNothing);
+        // Rows only that list had: the tables beyond the eight numbers and the photo files.
+        expect(find.text('Uczestnictwa'), findsNothing);
+        expect(find.text('Pliki zdjęć'), findsNothing);
+
+        final DataState state = (await tester.runAsync(
+          () => readDataState(db, mediaDir: location.mediaDir),
+        ))!;
+        expect(state.rowCounts, hasLength(15));
+        expect(_valueOf(tester, 'Odcisk danych'), state.shortFingerprint);
+      },
+    );
   });
 
   testWidgets(
@@ -310,7 +295,7 @@ void main() {
     },
   );
 
-  group('AC-3: "w pliku" next to "w aplikacji" after the import', () {
+  group('AC-3: "w pliku" next to "w aplikacji" after the import', () {
     testWidgets(
       'the 17 control numbers, the file, the time — and the numbers above change',
       (tester) async {
@@ -323,7 +308,7 @@ void main() {
         await importWith(tester, documents);
 
         expect(
-          find.text('Kopia wczytana — 17 z 17 liczb zgodnych'),
+          find.text('Kopia wczytana — 17 z 17 liczb zgodnych'),
           findsOneWidget,
         );
         expect(find.textContaining('kopia-wymyslona.json · '), findsOneWidget);
@@ -334,7 +319,7 @@ void main() {
           lessThan(914),
         );
         final List<List<String>> table = _tableRows(tester);
-        expect(table.first, ['', 'w pliku', 'w aplikacji']);
+        expect(table.first, ['', 'w pliku', 'w aplikacji']);
         expect([for (final r in table.skip(1)) r.first], controlCountLabels);
         for (final List<String> r in table.skip(1)) {
           expect(r[1], '${fakeCopyCounts[r.first]}', reason: r.first);
@@ -347,7 +332,7 @@ void main() {
     );
 
     testWidgets(
-      'a copy the import refuses: its problem, no numbers, the data above unchanged',
+      'a copy the import refuses: its problem, no numbers, the data above unchanged',
       (tester) async {
         _phone(tester);
         await tester.runAsync(() => importCopy(db, fakeCopy()));
@@ -362,7 +347,7 @@ void main() {
         await importWith(tester, documents);
 
         expect(
-          find.text('Nie wczytano — dane w aplikacji bez zmian'),
+          find.text('Nie wczytano — dane w aplikacji bez zmian'),
           findsOneWidget,
         );
         expect(
@@ -372,7 +357,7 @@ void main() {
         // One sentence; the guarantee about values is ISSUE-004's, not the author's business (review U5).
         expect(
           find.text(
-            'Plik nie przeszedł sprawdzenia, więc liczb z pliku nie ma.',
+            'Plik nie przeszedł sprawdzenia, więc liczb z pliku nie ma.',
           ),
           findsOneWidget,
         );
@@ -402,7 +387,7 @@ void main() {
         await importWith(tester, documents);
 
         expect(
-          find.text('Nie wczytano — dane w aplikacji bez zmian'),
+          find.text('Nie wczytano — dane w aplikacji bez zmian'),
           findsOneWidget,
         );
         expect(
@@ -412,7 +397,7 @@ void main() {
           findsOneWidget,
         );
         final List<List<String>> table = _tableRows(tester);
-        expect(table.first, ['', 'w pliku', 'w aplikacji\n(bez zmian)']);
+        expect(table.first, ['', 'w pliku', 'w aplikacji\n(bez zmian)']);
         final List<String> osoby = table.singleWhere((r) => r.first == 'osoby');
         expect(osoby, ['osoby', '5', '≠ 2']);
         final List<String> spotkania = table.singleWhere(
@@ -432,7 +417,7 @@ void main() {
     );
 
     testWidgets(
-      'a second tap while the system window opens does nothing — no "window already open" (review U4)',
+      'a second tap while the system window opens does nothing — no "window already open" (review U4)',
       (tester) async {
         _phone(tester);
         final Completer<void> window = Completer<void>();
@@ -472,7 +457,7 @@ void main() {
       },
     );
 
-    testWidgets('a file that cannot be read: its reason, no table', (
+    testWidgets('a file that cannot be read: its reason, no table', (
       tester,
     ) async {
       _phone(tester);
@@ -483,7 +468,7 @@ void main() {
       await open(tester, app(documents: documents));
       await importWith(tester, documents);
       expect(
-        find.text('Nie wczytano — dane w aplikacji bez zmian'),
+        find.text('Nie wczytano — dane w aplikacji bez zmian'),
         findsOneWidget,
       );
       expect(
@@ -623,7 +608,7 @@ void main() {
   );
 
   testWidgets(
-    'a database that cannot be read: the message, and no import into it',
+    'a database that cannot be read: the message, and no import into it',
     (tester) async {
       _phone(tester);
       // A database newer than the app: opening it fails, as it does on the phone (database.dart → migration).
@@ -653,15 +638,15 @@ void main() {
   );
 
   group('AC-4: the last backup and the warning', () {
-    test('backupWarning: none yet, exactly 7 × 24 h, a minute more', () {
+    test('backupWarning: none yet, exactly 7 × 24 h, a minute more', () {
       expect(
         backupWarning(null, now),
-        'kopii jeszcze nie było. Dane w aplikacji nie mają kopii poza telefonem.',
+        'kopii jeszcze nie było. Dane w aplikacji nie mają kopii poza telefonem.',
       );
       expect(backupWarning(now.subtract(const Duration(days: 7)), now), isNull);
       expect(
         backupWarning(now.subtract(const Duration(days: 7, minutes: 1)), now),
-        'ostatnia kopia ma 7 dni. Zmiany z tego czasu nie mają kopii poza telefonem.',
+        'ostatnia kopia ma 7 dni. Zmiany z tego czasu nie mają kopii poza telefonem.',
       );
       expect(
         backupWarning(now.subtract(const Duration(days: 12, hours: 3)), now),
@@ -674,7 +659,7 @@ void main() {
     });
 
     test(
-      'a change of summer time inside the week does not move the threshold',
+      'a change of summer time inside the week does not move the threshold',
       () {
         // Poland moves to CEST on 2026-03-29 at 01:00 UTC: 12:00 local is 11:00 UTC before and 10:00 UTC after.
         final DateTime last = DateTime.utc(2026, 3, 24, 11); // 12:00 CET
@@ -697,7 +682,7 @@ void main() {
 
     for (final ThemeMode mode in [ThemeMode.light, ThemeMode.dark]) {
       testWidgets(
-        'no backup yet: "jeszcze nie było" and a warning of colour, icon and word (${mode.name})',
+        'no backup yet: "jeszcze nie było" and a warning of colour, icon and word (${mode.name})',
         (tester) async {
           _phone(tester);
           await open(tester, app(mode: mode));
@@ -724,13 +709,13 @@ void main() {
           );
           expect(
             text.textSpan!.toPlainText(),
-            'Uwaga: kopii jeszcze nie było. Dane w aplikacji nie mają kopii poza telefonem.',
+            'Uwaga: kopii jeszcze nie było. Dane w aplikacji nie mają kopii poza telefonem.',
           );
         },
       );
     }
 
-    testWidgets('a backup 3 days old: its date and "3 dni temu", no warning', (
+    testWidgets('a backup 3 days old: its date and "3 dni temu", no warning', (
       tester,
     ) async {
       _phone(tester);
@@ -756,7 +741,7 @@ void main() {
       expect(find.byIcon(Icons.warning_amber_rounded), findsNothing);
     });
 
-    testWidgets('a backup 12 days old: the warning with the days', (
+    testWidgets('a backup 12 days old: the warning with the days', (
       tester,
     ) async {
       _phone(tester);
@@ -783,7 +768,7 @@ void main() {
 
   group('large text', () {
     testWidgets(
-      'at 200 %: no word of a label breaks — each row puts its numbers under its label',
+      'at 200 %: no word of a label breaks — each row puts its numbers under its label',
       (tester) async {
         _phone(tester);
         final FakeCopyDocuments documents = FakeCopyDocuments(
@@ -846,9 +831,6 @@ void main() {
       _phone(tester);
       await tester.runAsync(() => importCopy(db, fakeCopy()));
       await open(tester, app(textScale: 2));
-      await _reveal(tester, find.text('Wszystkie tabele'));
-      await tester.tap(find.text('Wszystkie tabele'));
-      await tester.pump(const Duration(milliseconds: 500));
       await tester.drag(find.byType(ListView), const Offset(0, -5000));
       await tester.pump(const Duration(milliseconds: 500));
       expect(tester.takeException(), isNull);
@@ -883,7 +865,7 @@ void main() {
             expect(
               data.hasAction(SemanticsAction.tap),
               isTrue,
-              reason: 'a button without a tap action: ${data.label}',
+              reason: 'a button without a tap action: ${data.label}',
             );
           }
           node.visitChildren((child) {

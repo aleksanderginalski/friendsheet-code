@@ -41,7 +41,7 @@ class StartScreen extends StatelessWidget {
               if (restore != null)
                 const PopupMenuItem(
                   value: _Menu.restore,
-                  child: Text('Odtwórz z kopii'),
+                  child: Text('Odtwórz z kopii'),
                 ),
             ],
           ),

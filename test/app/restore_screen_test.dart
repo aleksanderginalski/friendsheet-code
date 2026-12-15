@@ -170,7 +170,7 @@ void main() {
     docs.picks.addAll([backupUri, keyUri]);
     await tester.tap(find.byTooltip('Więcej'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Odtwórz z kopii'));
+    await tester.tap(find.text('Odtwórz z kopii'));
     // The route's transition ends before the list can be scrolled.
     await tester.pumpAndSettle();
     onScreen?.call();
@@ -206,7 +206,7 @@ void main() {
   Future<void> openBackup(WidgetTester tester) async {
     await reveal(tester, find.text('Otwórz kopię'));
     await tester.tap(find.text('Otwórz kopię'));
-    await until(tester, () => find.text('W kopii').evaluate().isNotEmpty);
+    await until(tester, () => find.text('W kopii').evaluate().isNotEmpty);
     await tester.drag(find.byType(ListView), const Offset(0, -20000));
     await tester.pump();
     await until(
@@ -222,7 +222,7 @@ void main() {
     expect(finder, findsOneWidget);
   }
 
-  testWidgets('⋮ has "Odtwórz z kopii" under "Stan danych" (O2)', (
+  testWidgets('⋮ has "Odtwórz z kopii" under "Stan danych" (O2)', (
     tester,
   ) async {
     phone(tester);
@@ -231,108 +231,101 @@ void main() {
     await tester.tap(find.byTooltip('Więcej'));
     await tester.pumpAndSettle();
     final double dataState = tester.getTopLeft(find.text('Stan danych')).dy;
-    final double restore = tester.getTopLeft(find.text('Odtwórz z kopii')).dy;
+    final double restore = tester.getTopLeft(find.text('Odtwórz z kopii')).dy;
     expect(restore, greaterThan(dataState));
   });
 
-  testWidgets(
-    'condition 1, a fresh phone: step 1, step 2 without warning nor ≠, then "Stan danych" with the notice and the '
-    'backup\'s fingerprint (O4, O6, O7)',
-    (tester) async {
-      phone(tester);
-      await tester.runAsync(() => phoneWith(data_: false));
-      final TestBackup b = await twoDays(tester);
-      await tester.pumpWidget(app());
-      await toStep1(tester, b, passphrase: '');
-      expect(
-        filled(tester, 'Otwórz kopię').onPressed,
-        isNull,
-        reason: 'no passphrase yet',
-      );
-      await tester.enterText(find.byType(TextField), restorePassphrase);
-      await tester.pump();
-      expect(filled(tester, 'Otwórz kopię').onPressed, isNotNull);
+  testWidgets('condition 1, a fresh phone: step 1, step 2 without warning nor ≠, then "Stan danych" with the notice and the '
+      'backup\'s fingerprint (O4, O6, O7)', (tester) async {
+    phone(tester);
+    await tester.runAsync(() => phoneWith(data_: false));
+    final TestBackup b = await twoDays(tester);
+    await tester.pumpWidget(app());
+    await toStep1(tester, b, passphrase: '');
+    expect(
+      filled(tester, 'Otwórz kopię').onPressed,
+      isNull,
+      reason: 'no passphrase yet',
+    );
+    await tester.enterText(find.byType(TextField), restorePassphrase);
+    await tester.pump();
+    expect(filled(tester, 'Otwórz kopię').onPressed, isNotNull);
 
-      await openBackup(tester);
-      await expectShown(tester, find.text('2026-12-15 · najnowszy'));
-      await expectShown(tester, find.text('2 dni, od 2026-12-14'));
-      // The table, in either layout: three columns, or at the test font's width each label over "w kopii N · w
-      // telefonie M".
-      await expectShown(tester, find.text('Zdjęcia'));
-      // The stacked layout keeps "w kopii N" together with non-breaking spaces; \s matches them.
-      expect(find.textContaining(RegExp(r'w\skopii')), findsWidgets);
-      expect(find.textContaining(RegExp(r'w\stelefonie')), findsWidgets);
-      expect(find.textContaining('≠'), findsNothing);
-      expect(
-        find.textContaining('w telefonie są dane', skipOffstage: false),
-        findsNothing,
-      );
-      // O10: the passphrase is gone with step 1.
-      expect(find.byType(TextField), findsNothing);
+    await openBackup(tester);
+    await expectShown(tester, find.text('2026-12-15 · najnowszy'));
+    await expectShown(tester, find.text('2 dni, od 2026-12-14'));
+    // The table, in either layout: three columns, or at the test font's width each label over "w kopii N · w
+    // telefonie M".
+    await expectShown(tester, find.text('Zdjęcia'));
+    // The stacked layout keeps "w kopii N" together with non-breaking spaces; \s matches them.
+    expect(find.textContaining(RegExp(r'w\skopii')), findsWidgets);
+    expect(find.textContaining(RegExp(r'w\stelefonie')), findsWidgets);
+    expect(find.textContaining('≠'), findsNothing);
+    expect(
+      find.textContaining('w telefonie są dane', skipOffstage: false),
+      findsNothing,
+    );
+    // O10: the passphrase is gone with step 1.
+    expect(find.byType(TextField), findsNothing);
 
-      await reveal(tester, find.text('Odtwórz stan z 2026-12-15'));
-      await tester.tap(find.text('Odtwórz stan z 2026-12-15'));
-      await until(
-        tester,
-        () => find.textContaining('Odtworzono kopię z').evaluate().isNotEmpty,
-      );
-      expect(find.byType(AlertDialog), findsNothing);
-      expect(find.byType(DataStateScreen), findsOneWidget);
-      final String short = b.manifest.dataFingerprint.substring(0, 16);
-      expect(
-        find.textContaining(
-          'Odcisk danych w kopii: $short — ten sam co niżej.',
-        ),
-        findsOneWidget,
-      );
-      // The fingerprint row of "Stan danych", once its reading (real I/O) ended.
-      await until(
-        tester,
-        () => find.text(short, skipOffstage: false).evaluate().isNotEmpty,
-      );
-      expect(
-        find.textContaining('Kopia działa dalej tym samym kluczem'),
-        findsOneWidget,
-      );
-      // ui review U1: the backup section agrees with the notice — the last success is the backup restored from, not
-      // "kopii jeszcze nie było" with a warning that points to a new key.
-      // The backup section reads its settings from disk (real I/O) before it is built.
-      for (
-        int i = 0;
-        i < 30 &&
-            find
-                .text('Stany bazy w kopii', skipOffstage: false)
-                .evaluate()
-                .isEmpty;
-        i++
-      ) {
-        await tester.drag(find.byType(ListView).last, const Offset(0, -300));
-        await settleIo(tester, rounds: 5);
-      }
-      await reveal(tester, find.text('Stany bazy w kopii'));
-      expect(find.text('2 dni, od 2026-12-14'), findsOneWidget);
-      expect(
-        find.textContaining('jeszcze nie było', skipOffstage: false),
-        findsNothing,
-      );
-      expect(
-        find.textContaining('kopii jeszcze nie było', skipOffstage: false),
-        findsNothing,
-      );
-      expect(
-        (await phoneState(tester)).fingerprint,
-        b.manifest.dataFingerprint,
-      );
+    await reveal(tester, find.text('Odtwórz stan z 2026-12-15'));
+    await tester.tap(find.text('Odtwórz stan z 2026-12-15'));
+    await until(
+      tester,
+      () => find.textContaining('Odtworzono kopię z').evaluate().isNotEmpty,
+    );
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.byType(DataStateScreen), findsOneWidget);
+    final String short = b.manifest.dataFingerprint.substring(0, 16);
+    expect(
+      find.textContaining('Odcisk danych w kopii: $short — ten sam co niżej.'),
+      findsOneWidget,
+    );
+    // The fingerprint row of "Stan danych", once its reading (real I/O) ended.
+    await until(
+      tester,
+      () => find.text(short, skipOffstage: false).evaluate().isNotEmpty,
+    );
+    expect(
+      find.textContaining('Kopia działa dalej tym samym kluczem'),
+      findsOneWidget,
+    );
+    // ui review U1: the backup section agrees with the notice — the last success is the backup restored from, not
+    // "kopii jeszcze nie było" with a warning that points to a new key.
+    // The backup section reads its settings from disk (real I/O) before it is built.
+    for (
+      int i = 0;
+      i < 30 &&
+          find
+              .text('Stany bazy w kopii', skipOffstage: false)
+              .evaluate()
+              .isEmpty;
+      i++
+    ) {
+      await tester.drag(find.byType(ListView).last, const Offset(0, -300));
+      await settleIo(tester, rounds: 5);
+    }
+    await reveal(tester, find.text('Stany bazy w kopii'));
+    expect(find.text('2 dni, od 2026-12-14'), findsOneWidget);
+    expect(
+      find.textContaining('jeszcze nie było', skipOffstage: false),
+      findsNothing,
+    );
+    expect(
+      find.textContaining('kopii jeszcze nie było', skipOffstage: false),
+      findsNothing,
+    );
+    expect((await phoneState(tester)).fingerprint, b.manifest.dataFingerprint);
 
-      // Back leads to the start screen.
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-      expect(find.text('Friendsheet'), findsOneWidget);
-    },
-  );
+    // Back leads to the start screen. Not `tester.pageBack()`: it looks for the English tooltip "Back", and the app
+    // speaks Polish since ISSUE-030.
+    await tester.tap(find.byTooltip('Wstecz'));
+    await tester.pumpAndSettle();
+    expect(find.text('Friendsheet'), findsOneWidget);
+  });
 
   testWidgets(
-    'condition 5, a phone with data: the sheet, an older day, ≠, the warning; "Anuluj" changes nothing, "Zastąp dane" '
+    'condition 5, a phone with data: the sheet, an older day, ≠, the warning; "Anuluj" changes nothing, "Zastąp dane" '
     'restores that day',
     (tester) async {
       phone(tester);
@@ -342,10 +335,10 @@ void main() {
       await tester.pumpWidget(app());
       await toStep1(tester, b);
       await openBackup(tester);
-      await expectShown(tester, find.textContaining('w telefonie są dane'));
+      await expectShown(tester, find.textContaining('w telefonie są dane'));
 
-      await reveal(tester, find.text('Stan z dnia'));
-      await tester.tap(find.text('Stan z dnia'));
+      await reveal(tester, find.text('Stan z dnia'));
+      await tester.tap(find.text('Stan z dnia'));
       await tester.pumpAndSettle();
       expect(find.text('2026-12-14'), findsOneWidget);
       expect(find.textContaining('spotkania '), findsNWidgets(2));
@@ -355,13 +348,13 @@ void main() {
       await reveal(tester, find.text('Spotkania'));
       expect(find.textContaining('≠'), findsWidgets);
 
-      await reveal(tester, find.text('Odtwórz stan z 2026-12-14'));
-      await tester.tap(find.text('Odtwórz stan z 2026-12-14'));
+      await reveal(tester, find.text('Odtwórz stan z 2026-12-14'));
+      await tester.tap(find.text('Odtwórz stan z 2026-12-14'));
       await tester.pumpAndSettle();
-      expect(find.text('Zastąpić dane w telefonie?'), findsOneWidget);
+      expect(find.text('Zastąpić dane w telefonie?'), findsOneWidget);
       expect(
         find.text(
-          'Dane w telefonie zastąpi stan z 2026-12-14. Tego nie da się cofnąć.',
+          'Dane w telefonie zastąpi stan z 2026-12-14. Tego nie da się cofnąć.',
         ),
         findsOneWidget,
       );
@@ -370,13 +363,13 @@ void main() {
       await settleIo(tester);
       expect((await phoneState(tester)).fingerprint, before);
 
-      await tester.tap(find.text('Odtwórz stan z 2026-12-14'));
+      await tester.tap(find.text('Odtwórz stan z 2026-12-14'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Zastąp dane'));
       await until(
         tester,
         () => find
-            .textContaining('Odtworzono stan z 2026-12-14 z kopii z')
+            .textContaining('Odtworzono stan z 2026-12-14 z kopii z')
             .evaluate()
             .isNotEmpty,
       );
@@ -388,7 +381,7 @@ void main() {
   );
 
   testWidgets(
-    'condition 2: a wrong passphrase — the refusal says the phone\'s data is untouched, and it is',
+    'condition 2: a wrong passphrase — the refusal says the phone\'s data is untouched, and it is',
     (tester) async {
       phone(tester);
       await tester.runAsync(() => phoneWith(data_: true));
@@ -405,8 +398,8 @@ void main() {
             .evaluate()
             .isNotEmpty,
       );
-      expect(find.text('Dane w telefonie są nietknięte.'), findsOneWidget);
-      expect(find.text('W kopii', skipOffstage: false), findsNothing);
+      expect(find.text('Dane w telefonie są nietknięte.'), findsOneWidget);
+      expect(find.text('W kopii', skipOffstage: false), findsNothing);
       await reveal(tester, find.text('Otwórz kopię'));
       expect(
         filled(tester, 'Otwórz kopię').onPressed,
@@ -418,7 +411,7 @@ void main() {
   );
 
   testWidgets(
-    'ui review U2: a tap on the day already chosen closes the sheet with the same choice',
+    'ui review U2: a tap on the day already chosen closes the sheet with the same choice',
     (tester) async {
       phone(tester);
       await tester.runAsync(() => phoneWith(data_: true));
@@ -426,8 +419,8 @@ void main() {
       await tester.pumpWidget(app());
       await toStep1(tester, b);
       await openBackup(tester);
-      await reveal(tester, find.text('Stan z dnia'));
-      await tester.tap(find.text('Stan z dnia'));
+      await reveal(tester, find.text('Stan z dnia'));
+      await tester.tap(find.text('Stan z dnia'));
       await tester.pumpAndSettle();
       expect(find.byType(BottomSheet), findsOneWidget);
       await tester.tap(
@@ -439,6 +432,73 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(BottomSheet), findsNothing);
       expect(find.text('2026-12-15 · najnowszy'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'ISSUE-030: " · najnowszy" in the helper colour, the day in the text colour — in the row (#15) and the sheet (#16)',
+    (tester) async {
+      phone(tester);
+      await tester.runAsync(() => phoneWith(data_: true));
+      final TestBackup b = await twoDays(tester);
+      await tester.pumpWidget(app());
+      await toStep1(tester, b);
+      await openBackup(tester);
+      final ColorScheme colors = Theme.of(
+        tester.element(find.byType(ListView)),
+      ).colorScheme;
+      void check(Finder text) {
+        final TextSpan span = tester.widget<Text>(text).textSpan! as TextSpan;
+        expect(span.text, '2026-12-15');
+        expect(
+          span.style?.color,
+          isNull,
+          reason: 'the day keeps its row\'s colour',
+        );
+        final TextSpan note = span.children!.single as TextSpan;
+        expect(note.text, ' · najnowszy');
+        expect(note.style!.color, colors.onSurfaceVariant);
+      }
+
+      final Finder row = find.text('2026-12-15 · najnowszy');
+      await reveal(tester, row);
+      check(row);
+      expect(tester.widget<Text>(row).style!.color, colors.onSurface);
+
+      await reveal(tester, find.text('Stan z dnia'));
+      await tester.tap(find.text('Stan z dnia'));
+      await tester.pumpAndSettle();
+      check(
+        find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.text('2026-12-15 · najnowszy'),
+        ),
+      );
+      // An older day: no note.
+      final Text older = tester.widget<Text>(
+        find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.text('2026-12-14'),
+        ),
+      );
+      expect((older.textSpan! as TextSpan).children, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'ISSUE-030: sentence #2 — the file names hold a non-breaking hyphen, so they never split at large text',
+    (tester) async {
+      phone(tester);
+      await tester.runAsync(() => phoneWith(data_: false));
+      await tester.pumpWidget(app());
+      await tester.tap(find.byTooltip('Więcej'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Odtwórz z kopii'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('(friendsheet‑kopia.age)'), findsOneWidget);
+      expect(find.textContaining('(friendsheet‑klucz.age)'), findsOneWidget);
+      expect(find.textContaining('(friendsheet-kopia.age)'), findsNothing);
+      expect(find.textContaining('(friendsheet-klucz.age)'), findsNothing);
     },
   );
 
@@ -455,8 +515,8 @@ void main() {
       await tester.runAsync(
         () => Directory('${data.path}/restore-staging').delete(recursive: true),
       );
-      await reveal(tester, find.text('Odtwórz stan z 2026-12-15'));
-      await tester.tap(find.text('Odtwórz stan z 2026-12-15'));
+      await reveal(tester, find.text('Odtwórz stan z 2026-12-15'));
+      await tester.tap(find.text('Odtwórz stan z 2026-12-15'));
       await until(
         tester,
         () => find
@@ -467,9 +527,9 @@ void main() {
             .evaluate()
             .isNotEmpty,
       );
-      expect(find.text('W kopii', skipOffstage: false), findsNothing);
+      expect(find.text('W kopii', skipOffstage: false), findsNothing);
       expect(
-        find.text('Dane w telefonie są nietknięte.', skipOffstage: false),
+        find.text('Dane w telefonie są nietknięte.', skipOffstage: false),
         findsOneWidget,
       );
       await reveal(tester, find.text('Wybierz plik kopii'));
@@ -528,21 +588,21 @@ void main() {
       await openBackup(tester);
       await reveal(
         tester,
-        find.textContaining('nie udało się odczytać danych w telefonie'),
+        find.textContaining('nie udało się odczytać danych w telefonie'),
       );
       await reveal(tester, find.text('Spotkania'));
       expect(find.textContaining('—'), findsWidgets);
       expect(find.textContaining('≠'), findsNothing);
-      await reveal(tester, find.text('Odtwórz stan z 2026-12-15'));
-      await tester.tap(find.text('Odtwórz stan z 2026-12-15'));
+      await reveal(tester, find.text('Odtwórz stan z 2026-12-15'));
+      await tester.tap(find.text('Odtwórz stan z 2026-12-15'));
       await tester.pumpAndSettle();
-      expect(find.text('Zastąpić dane w telefonie?'), findsOneWidget);
+      expect(find.text('Zastąpić dane w telefonie?'), findsOneWidget);
       await tester.tap(find.text('Anuluj'));
       await tester.pumpAndSettle();
     },
   );
 
-  testWidgets('O11: "back" does nothing while a step runs', (tester) async {
+  testWidgets('O11: "back" does nothing while a step runs', (tester) async {
     phone(tester);
     await tester.runAsync(() => phoneWith(data_: false));
     final TestBackup b = await twoDays(tester);
@@ -568,10 +628,10 @@ void main() {
     );
     expect(back.onPressed, isNull);
     gate.complete();
-    await until(tester, () => find.text('W kopii').evaluate().isNotEmpty);
+    await until(tester, () => find.text('W kopii').evaluate().isNotEmpty);
   });
 
-  testWidgets('one state in the backup: the row "Stan z dnia" opens nothing', (
+  testWidgets('one state in the backup: the row "Stan z dnia" opens nothing', (
     tester,
   ) async {
     phone(tester);
@@ -580,15 +640,15 @@ void main() {
     await tester.pumpWidget(app());
     await toStep1(tester, b);
     await openBackup(tester);
-    await reveal(tester, find.text('Stan z dnia'));
+    await reveal(tester, find.text('Stan z dnia'));
     expect(find.byIcon(Icons.expand_more), findsNothing);
-    await tester.tap(find.text('Stan z dnia'));
+    await tester.tap(find.text('Stan z dnia'));
     await tester.pumpAndSettle();
     expect(find.byType(BottomSheet), findsNothing);
   });
 
   testWidgets(
-    'condition 3: a state of an older schema says the data will be moved (#19)',
+    'condition 3: a state of an older schema says the data will be moved (#19)',
     (tester) async {
       phone(tester);
       await tester.runAsync(() => phoneWith(data_: false));
@@ -620,8 +680,8 @@ void main() {
         await expectTouchAndContrast(tester);
         await openBackup(tester);
         await expectTouchAndContrast(tester);
-        await reveal(tester, find.text('Stan z dnia'));
-        await tester.tap(find.text('Stan z dnia'));
+        await reveal(tester, find.text('Stan z dnia'));
+        await tester.tap(find.text('Stan z dnia'));
         await tester.pumpAndSettle();
         await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
         await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
@@ -646,9 +706,9 @@ void main() {
       onScreen: () => tester.platformDispatcher.textScaleFactorTestValue = 2.0,
     );
     await openBackup(tester);
-    await reveal(tester, find.text('Odtwórz stan z 2026-12-15'));
-    await reveal(tester, find.text('Stan z dnia'));
-    await tester.tap(find.text('Stan z dnia'));
+    await reveal(tester, find.text('Odtwórz stan z 2026-12-15'));
+    await reveal(tester, find.text('Stan z dnia'));
+    await tester.tap(find.text('Stan z dnia'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
@@ -669,10 +729,10 @@ void main() {
 
     test('the texts of the spec', () {
       final RestoreNotice newest = RestoreNotice.restored(result(from: 2));
-      expect(newest.heading, 'Odtworzono kopię z 2026-12-15 14:02.');
+      expect(newest.heading, 'Odtworzono kopię z 2026-12-15 14:02.');
       expect(
         '${newest.fingerprintBefore}${newest.fingerprint}${newest.fingerprintAfter}',
-        'Odcisk danych w kopii: 3f9c0b7e5a12d4c8 — ten sam co niżej.',
+        'Odcisk danych w kopii: 3f9c0b7e5a12d4c8 — ten sam co niżej.',
       );
       expect(
         newest.backup,
@@ -684,11 +744,11 @@ void main() {
       );
       expect(
         older.heading,
-        'Odtworzono stan z 2026-12-11 z kopii z 2026-12-15 14:02.',
+        'Odtworzono stan z 2026-12-11 z kopii z 2026-12-15 14:02.',
       );
       expect(
         '${older.fingerprintBefore}${older.fingerprint}${older.fingerprintAfter}',
-        'Dane przeniesione z wersji 1 do 2, więc odcisk niżej różni się od odcisku w kopii (3f9c0b7e5a12d4c8).',
+        'Dane przeniesione z wersji 1 do 2, więc odcisk niżej różni się od odcisku w kopii (3f9c0b7e5a12d4c8).',
       );
       expect(older.backup, startsWith('Kopia nie jest skonfigurowana'));
 

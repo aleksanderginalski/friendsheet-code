@@ -16,11 +16,11 @@ import '../support/screen_helpers.dart';
 // ISSUE-006: "Konfiguracja kopii" (vault 05_DESIGN/konfiguracja-kopii.md, K1–K5) — states E to I, where it returns,
 // and touch and contrast. A made-up passphrase; the real scrypt runs, so a setup takes seconds.
 const String _texts2 =
-    'Kopia to jeden zaszyfrowany plik w Twoim Dysku Google. Każda kopia go nadpisuje, a w środku są też stany bazy z '
+    'Kopia to jeden zaszyfrowany plik w Twoim Dysku Google. Każda kopia go nadpisuje, a w środku są też stany bazy z '
     'ostatnich 30 dni. Szyfruje go telefon, więc Dysk dostaje tylko zaszyfrowany plik.';
 const String _texts3 =
-    'Do otwarcia kopii potrzebne są trzy rzeczy: plik kopii, plik klucza i hasło. Bez hasła albo pliku klucza kopii '
-    'nie otworzysz — hasła nie da się odzyskać. Hasło zapisz poza telefonem i poza Dyskiem.';
+    'Do otwarcia kopii potrzebne są trzy rzeczy: plik kopii, plik klucza i hasło. Bez hasła albo pliku klucza kopii '
+    'nie otworzysz — hasła nie da się odzyskać. Hasło zapisz poza telefonem i poza Dyskiem.';
 const String _texts4 =
     'System dwa razy zapyta, gdzie zapisać plik: najpierw plik klucza, potem plik kopii. Wybierz Dysk Google, ten '
     'sam folder.';
@@ -90,8 +90,8 @@ void main() {
   }
 
   Future<void> create(WidgetTester tester) async {
-    await reveal(tester, find.text('Utwórz klucz i pierwszą kopię'));
-    await tester.tap(find.text('Utwórz klucz i pierwszą kopię'));
+    await reveal(tester, find.text('Utwórz klucz i pierwszą kopię'));
+    await tester.tap(find.text('Utwórz klucz i pierwszą kopię'));
     await tester.pump();
   }
 
@@ -120,20 +120,20 @@ void main() {
       );
       expect(find.byIcon(Icons.warning_amber_rounded), findsNothing);
       expect(
-        find.widgetWithText(FilledButton, 'Utwórz klucz i pierwszą kopię'),
+        find.widgetWithText(FilledButton, 'Utwórz klucz i pierwszą kopię'),
         findsOneWidget,
       );
     },
   );
 
   testWidgets(
-    'I — set up again: the warning about the new key and the old backup (K4)',
+    'I — set up again: the warning about the new key and the old backup (K4)',
     (tester) async {
       await open(tester, replaces: true);
       expect(
         find.text(
           'Uwaga: nowa konfiguracja tworzy nowy klucz. Poprzedni plik klucza nie otworzy nowych kopii. Poprzednia '
-          'kopia zostaje w Dysku i otwiera ją tylko poprzedni klucz.',
+          'kopia zostaje w Dysku i otwiera ją tylko poprzedni klucz.',
           findRichText: true,
         ),
         findsOneWidget,
@@ -184,7 +184,7 @@ void main() {
             .widget<FilledButton>(
               find.widgetWithText(
                 FilledButton,
-                'Utwórz klucz i pierwszą kopię',
+                'Utwórz klucz i pierwszą kopię',
               ),
             )
             .onPressed,
@@ -218,7 +218,7 @@ void main() {
   );
 
   testWidgets(
-    'H — a closed window: "Przerwano…", the fields keep their text, the button works again',
+    'H — a closed window: "Przerwano…", the fields keep their text, the button works again',
     (tester) async {
       drive = FakeBackupDocuments(
         Directory('${dir.path}/drive'),
@@ -248,7 +248,7 @@ void main() {
             .widget<FilledButton>(
               find.widgetWithText(
                 FilledButton,
-                'Utwórz klucz i pierwszą kopię',
+                'Utwórz klucz i pierwszą kopię',
               ),
             )
             .onPressed,
@@ -260,7 +260,7 @@ void main() {
   );
 
   testWidgets(
-    'an Error, not only an Exception, ends in the message with its type — never a silent stop (ui review)',
+    'an Error, not only an Exception, ends in the message with its type — never a silent stop (ui review)',
     (tester) async {
       drive.createError = StateError('testowy błąd okna');
       await open(tester);
@@ -279,7 +279,7 @@ void main() {
             .widget<FilledButton>(
               find.widgetWithText(
                 FilledButton,
-                'Utwórz klucz i pierwszą kopię',
+                'Utwórz klucz i pierwszą kopię',
               ),
             )
             .onPressed,
@@ -349,7 +349,7 @@ void main() {
 
   for (final ThemeMode mode in [ThemeMode.light, ThemeMode.dark]) {
     testWidgets(
-      'touch targets, labels, contrast in E, F and I (${mode.name})',
+      'touch targets, labels, contrast in E, F and I (${mode.name})',
       (tester) async {
         final SemanticsHandle semantics = tester.ensureSemantics();
         await open(tester, replaces: true, mode: mode);
@@ -373,7 +373,7 @@ void main() {
     );
     await tester.tap(find.text('otwórz'));
     await tester.pumpAndSettle();
-    await reveal(tester, find.text('Utwórz klucz i pierwszą kopię'));
+    await reveal(tester, find.text('Utwórz klucz i pierwszą kopię'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });

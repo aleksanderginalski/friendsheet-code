@@ -75,15 +75,15 @@ class _RestoreScreenState extends State<RestoreScreen> {
   RestoreStep? _replaceStep;
 
   static const Map<RestoreOpenStep, String> _openLabels = {
-    RestoreOpenStep.checkingSpace: 'Sprawdzam miejsce w telefonie…',
+    RestoreOpenStep.checkingSpace: 'Sprawdzam miejsce w telefonie…',
     // The same scrypt as the setup: vault konfiguracja-kopii.md, step 1 — no number, the measurements differ twofold.
     RestoreOpenStep.unlockingKey:
         'Otwieram plik klucza hasłem — to potrwa do minuty…',
     RestoreOpenStep.copying: 'Pobieram plik kopii…',
-    RestoreOpenStep.decrypting: 'Odszyfrowuję i rozpakowuję kopię…',
+    RestoreOpenStep.decrypting: 'Odszyfrowuję i rozpakowuję kopię…',
     RestoreOpenStep.verifying:
-        'Sprawdzam sumy kontrolne, bazę i odcisk danych…',
-    RestoreOpenStep.readingDays: 'Czytam stany z poprzednich dni…',
+        'Sprawdzam sumy kontrolne, bazę i odcisk danych…',
+    RestoreOpenStep.readingDays: 'Czytam stany z poprzednich dni…',
   };
 
   static const Map<RestoreStep, String> _replaceLabels = {
@@ -203,9 +203,9 @@ class _RestoreScreenState extends State<RestoreScreen> {
       await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
-          title: const Text('Zastąpić dane w telefonie?'),
+          title: const Text('Zastąpić dane w telefonie?'),
           content: Text(
-            'Dane w telefonie zastąpi stan z $day. Tego nie da się cofnąć.',
+            'Dane w telefonie zastąpi stan z $day. Tego nie da się cofnąć.',
           ),
           actions: [
             TextButton(
@@ -297,7 +297,7 @@ class _RestoreScreenState extends State<RestoreScreen> {
       canPop: !(_openStep != null || _replacing),
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Odtwórz z kopii'),
+          title: const Text('Odtwórz z kopii'),
           leading: _openStep != null || _replacing
               ? const IconButton(onPressed: null, icon: BackButtonIcon())
               : null,
@@ -311,22 +311,23 @@ class _RestoreScreenState extends State<RestoreScreen> {
           ),
           children: [
             Text(
-              'Odtworzenie zastępuje dane w telefonie danymi z kopii. Potrzebne są trzy rzeczy: plik kopii '
-              '(friendsheet-kopia.age), plik klucza (friendsheet-klucz.age) i hasło.',
+              'Odtworzenie zastępuje dane w telefonie danymi z kopii. Potrzebne są trzy rzeczy: plik kopii '
+              // A non-breaking hyphen (U+2011): at large text a file name never splits in the middle (ISSUE-030).
+              '(friendsheet‑kopia.age), plik klucza (friendsheet‑klucz.age) i hasło.',
               style: body,
             ),
             const SizedBox(height: 12),
             Text(
-              'Najpierw aplikacja otwiera kopię i ją sprawdza: hasło, sumy kontrolne, spójność bazy, liczby i odcisk '
-              'danych. Potem pokazuje, co jest w kopii. Do tej chwili nic w telefonie się nie zmienia.',
+              'Najpierw aplikacja otwiera kopię i ją sprawdza: hasło, sumy kontrolne, spójność bazy, liczby i odcisk '
+              'danych. Potem pokazuje, co jest w kopii. Do tej chwili nic w telefonie się nie zmienia.',
               style: body,
             ),
             const SizedBox(height: 12),
             // Grobing SPIKE-003 (M6) and its ISSUE-009, qa note 2.
             Text(
-              'Na nowym telefonie folder Dysku w oknie wyboru bywa przez kilka minut pusty. Wtedy dotknij lupy u góry '
-              'okna i wpisz „friendsheet”. Kopia zrobiona przed chwilą na innym telefonie może jeszcze nie być '
-              'w chmurze.',
+              'Na nowym telefonie folder Dysku w oknie wyboru bywa przez kilka minut pusty. Wtedy dotknij lupy u góry '
+              'okna i wpisz „friendsheet”. Kopia zrobiona przed chwilą na innym telefonie może jeszcze nie być '
+              'w chmurze.',
               style: help,
             ),
             const SizedBox(height: 8),
@@ -390,7 +391,7 @@ class _RestoreScreenState extends State<RestoreScreen> {
       if (_problem != null)
         WarningBox([
           _problem!,
-          'Dane w telefonie są nietknięte.',
+          'Dane w telefonie są nietknięte.',
         ], prefixed: false),
       const SizedBox(height: 16),
       if (_openStep != null)
@@ -422,7 +423,7 @@ class _RestoreScreenState extends State<RestoreScreen> {
         child: const Text('Wybierz inne pliki'),
       ),
       const Divider(height: 24),
-      const SectionHeader('W kopii'),
+      const SectionHeader('W kopii'),
       LabelValueRow(label: 'Kopia z', value: formatLocal(opened.createdAt)),
       // Under the date, not under the label (ui review of ISSUE-006, row ISSUE-008 in the backlog).
       Text(
@@ -431,7 +432,7 @@ class _RestoreScreenState extends State<RestoreScreen> {
         style: help,
       ),
       LabelValueRow(
-        label: 'Stany bazy w kopii',
+        label: 'Stany bazy w kopii',
         value: backupDaysLabel(
           opened.stateCount,
           opened.oldestDay ?? opened.days.last.day,
@@ -481,8 +482,8 @@ class _RestoreScreenState extends State<RestoreScreen> {
             for (final (l, t) in dataStateMainCounts)
               l: state == null ? null : state.rowCounts[t] ?? 0,
           },
-          leftName: 'w kopii',
-          rightName: 'w telefonie',
+          leftName: 'w kopii',
+          rightName: 'w telefonie',
           // O4: on an empty phone almost every row differs, and the sign would say nothing.
           markDifferences: phoneHasData,
           color: Theme.of(context).colorScheme.onSurface,
@@ -497,23 +498,23 @@ class _RestoreScreenState extends State<RestoreScreen> {
         if (chosen.schemaVersion < appVersion)
           Text(
             'Ten stan ma starszą wersję bazy (${chosen.schemaVersion}). Aplikacja przeniesie dane do wersji '
-            '$appVersion, więc odcisk po odtworzeniu będzie inny niż w kopii. Liczby zostaną te same.',
+            '$appVersion, więc odcisk po odtworzeniu będzie inny niż w kopii. Liczby zostaną te same.',
             style: help,
           ),
         if (unreadable)
           const WarningBox([
-            'nie udało się odczytać danych w telefonie. Odtworzenie zastąpi je w całości.',
+            'nie udało się odczytać danych w telefonie. Odtworzenie zastąpi je w całości.',
           ])
         else if (phoneHasData)
           const WarningBox([
             // A non-breaking space keeps the quoted column name in one piece.
-            'w telefonie są dane (kolumna „w telefonie”). Odtworzenie zastąpi je w całości. Tego nie da się '
+            'w telefonie są dane (kolumna „w telefonie”). Odtworzenie zastąpi je w całości. Tego nie da się '
                 'cofnąć.',
           ]),
         if (_problem != null)
           WarningBox([
             _problem!,
-            'Dane w telefonie są nietknięte.',
+            'Dane w telefonie są nietknięte.',
           ], prefixed: false),
         const SizedBox(height: 16),
         if (_replacing)
@@ -523,7 +524,7 @@ class _RestoreScreenState extends State<RestoreScreen> {
           )
         else
           _filled(
-            'Odtwórz stan z ${chosen.day}',
+            'Odtwórz stan z ${chosen.day}',
             _damaged.contains(chosen.day)
                 ? null
                 : () => _replace(confirm: phoneHasData || unreadable),
@@ -586,7 +587,7 @@ class _DayRow extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    'Stan z dnia',
+                    'Stan z dnia',
                     style: theme.textTheme.bodyLarge?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
@@ -597,8 +598,8 @@ class _DayRow extends StatelessWidget {
                   constraints: BoxConstraints(
                     maxWidth: constraints.maxWidth * 0.6,
                   ),
-                  child: Text(
-                    _dayLabel(chosen),
+                  child: Text.rich(
+                    _dayLabel(chosen, theme),
                     textAlign: TextAlign.end,
                     style: theme.textTheme.bodyLarge?.copyWith(
                       color: theme.colorScheme.onSurface,
@@ -618,8 +619,18 @@ class _DayRow extends StatelessWidget {
   }
 }
 
-String _dayLabel(RestoreDay day) =>
-    day.newest ? '${day.day} · najnowszy' : day.day;
+/// The day in the text's colour and, for the newest, " · najnowszy" in the helper colour — a note to the value, like
+/// "dziś" under a date (#15–#16; ui review of ISSUE-007, done in ISSUE-030).
+TextSpan _dayLabel(RestoreDay day, ThemeData theme) => TextSpan(
+  text: day.day,
+  children: [
+    if (day.newest)
+      TextSpan(
+        text: ' · najnowszy',
+        style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+      ),
+  ],
+);
 
 /// #16: every state of the backup, newest first, with the meetings, notes and people of each (O5); a damaged one is
 /// greyed and cannot be chosen (O9). Choosing closes the sheet — the day already chosen too (ui review U2: a radio list
@@ -669,7 +680,7 @@ class _DaySheetState extends State<_DaySheet> {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-            child: Text('Stan z dnia', style: theme.textTheme.titleMedium),
+            child: Text('Stan z dnia', style: theme.textTheme.titleMedium),
           ),
           Flexible(
             child: RadioGroup<RestoreDay>(
@@ -692,7 +703,7 @@ class _DaySheetState extends State<_DaySheet> {
                         contentPadding: const EdgeInsets.symmetric(
                           horizontal: 16,
                         ),
-                        title: Text(_dayLabel(day)),
+                        title: Text.rich(_dayLabel(day, theme)),
                         subtitle: Text(_counts(day)),
                       ),
                   ],

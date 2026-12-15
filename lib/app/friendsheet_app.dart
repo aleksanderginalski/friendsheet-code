@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:drift/drift.dart' show TableUpdate;
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 
 import '../backup/backup_service.dart';
 import '../backup/restore_service.dart';
@@ -131,6 +132,11 @@ class _FriendsheetAppState extends State<FriendsheetApp> {
       theme: ThemeData(brightness: Brightness.light),
       darkTheme: ThemeData(brightness: Brightness.dark),
       themeMode: ThemeMode.system,
+      // Polish only (PROJECT_BRIEF §3: no English version): Flutter's own widgets — the back button's tooltip, the menu's
+      // barrier — speak Polish to the screen reader instead of "Back" and "Dismiss menu" (ISSUE-030).
+      locale: const Locale('pl'),
+      supportedLocales: const [Locale('pl')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       // No `home`: Flutter refuses it next to `onGenerateInitialRoutes` (Grobing ISSUE-009). The start screen is the
       // only named route; after a restore "Stan danych" opens on top of it with the notice.
       onGenerateRoute: (_) => MaterialPageRoute<void>(builder: (_) => start()),

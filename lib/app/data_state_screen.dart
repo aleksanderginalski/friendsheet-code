@@ -65,35 +65,15 @@ const List<(String, String)> dataStateMainCounts = [
   ('Zdjęcia', 'media'),
 ];
 
-/// Every table of schema v1 in reading order, for "Wszystkie tabele"; a table of a later schema comes after them under
-/// its own name (decision D2 of the spec).
-const Map<String, String> dataStateTableLabels = {
-  'meetings': 'Spotkania',
-  'notes': 'Notatki',
-  'meeting_persons': 'Uczestnictwa',
-  'meeting_activities': 'Aktywności przy spotkaniach',
-  'persons': 'Osoby',
-  'nicknames': 'Ksywki',
-  'pairs': 'Pary',
-  'activities': 'Aktywności',
-  'friend_groups': 'Grupy',
-  'group_members': 'Przypisania do grup',
-  'topics': 'Tematy',
-  'topic_persons': 'Osoby przy tematach',
-  'media': 'Zdjęcia (wpisy)',
-  'meeting_media': 'Zdjęcia przy spotkaniach',
-  'person_media': 'Zdjęcia przy osobach',
-};
-
 /// The warning of AC-4: no backup yet (decision D3), or the last one more than 7 × 24 h ago — an absolute duration,
 /// so a change of summer time inside the week does not move it. Null when the backup is fresh.
 String? backupWarning(DateTime? lastSuccess, DateTime now) {
   if (lastSuccess == null) {
-    return 'kopii jeszcze nie było. Dane w aplikacji nie mają kopii poza telefonem.';
+    return 'kopii jeszcze nie było. Dane w aplikacji nie mają kopii poza telefonem.';
   }
   final Duration age = now.difference(lastSuccess);
   if (age <= const Duration(days: 7)) return null;
-  return 'ostatnia kopia ma ${age.inDays} dni. Zmiany z tego czasu nie mają kopii poza telefonem.';
+  return 'ostatnia kopia ma ${age.inDays} dni. Zmiany z tego czasu nie mają kopii poza telefonem.';
 }
 
 class _DataStateScreenState extends State<DataStateScreen>
@@ -220,7 +200,7 @@ class _DataStateScreenState extends State<DataStateScreen>
               children: [
                 if (widget.notice case final RestoreNotice notice)
                   RestoreNoticePanel(notice),
-                const SectionHeader('Dane w aplikacji'),
+                const SectionHeader('Dane w aplikacji'),
                 if (state != null)
                   ..._dataSection(context, state)
                 else if (snapshot.hasError)
@@ -260,29 +240,11 @@ class _DataStateScreenState extends State<DataStateScreen>
         monospace: true,
       ),
       Text(
-        'Ten sam odcisk znaczy te same dane — co do litery i co do zdjęcia.',
+        'Ten sam odcisk znaczy te same dane — co do litery i co do zdjęcia.',
         style: help,
       ),
-      ExpansionTile(
-        title: const Text('Wszystkie tabele'),
-        tilePadding: EdgeInsets.zero,
-        childrenPadding: EdgeInsets.zero,
-        shape: const Border(),
-        collapsedShape: const Border(),
-        children: [
-          for (final String table in [
-            ...dataStateTableLabels.keys.where(state.rowCounts.containsKey),
-            ...state.rowCounts.keys.where(
-              (t) => !dataStateTableLabels.containsKey(t),
-            ),
-          ])
-            LabelValueRow(
-              label: dataStateTableLabels[table] ?? table,
-              value: '${state.rowCounts[table]}',
-            ),
-          LabelValueRow(label: 'Pliki zdjęć', value: '${state.mediaFileCount}'),
-        ],
-      ),
+      // No list of all the tables: no restore of ISSUE-007 needed it (spec decision D2, removed in ISSUE-030). The
+      // fingerprint above still counts every table and the photo files.
     ];
   }
 
@@ -363,9 +325,9 @@ class _DataStateScreenState extends State<DataStateScreen>
 
   List<Widget> _importSection(BuildContext context, {required bool canImport}) {
     return [
-      const SectionHeader('Kopia z pierwszej wersji'),
+      const SectionHeader('Kopia z pierwszej wersji'),
       Text(
-        'Wczytanie zastępuje dane w aplikacji zawartością pliku kopii. Plik się nie zmienia. '
+        'Wczytanie zastępuje dane w aplikacji zawartością pliku kopii. Plik się nie zmienia. '
         'Przerwane wczytywanie zostawia dane takie, jakie były.',
         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
           color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -486,24 +448,26 @@ class _BackupBody extends StatelessWidget {
           label: 'Ostatnia udana kopia',
           value: last == null
               ? 'jeszcze nie było'
-              : '${formatLocal(last)}${s!.lastSuccessInBackground ? ' (w tle)' : ''}',
+              : '${formatLocal(last)}${s!.lastSuccessInBackground ? ' (w tle)' : ''}',
         ),
-        if (fresh) Text(daysAgo(last, now), style: help),
+        // Under the date, not under the label: it belongs to the value (spec #7, as "Kopia z" in restore_screen.dart).
+        if (fresh)
+          Text(daysAgo(last, now), textAlign: TextAlign.end, style: help),
         if (s?.lastSuccessDays case final int days when days > 0)
           LabelValueRow(
-            label: 'Stany bazy w kopii',
+            label: 'Stany bazy w kopii',
             value: backupDaysLabel(days, s!.lastSuccessOldestDay ?? '—'),
           ),
         if (s != null) ...[
           const SizedBox(height: 4),
           Text(
-            'Kopia jest zapisana w Dysku na telefonie. Do chmury wysyła ją aplikacja Dysk — Friendsheet nie '
+            'Kopia jest zapisana w Dysku na telefonie. Do chmury wysyła ją aplikacja Dysk — Friendsheet nie '
             'widzi, kiedy.',
             style: help,
           ),
           const SizedBox(height: 4),
           Text(
-            'Kopia w tle: ok. 10 minut po ostatniej zmianie, przy dłuższej pracy co godzinę; dokładny termin '
+            'Kopia w tle: ok. 10 minut po ostatniej zmianie, przy dłuższej pracy co godzinę; dokładny termin '
             'wyznacza Android.',
             style: help,
           ),
@@ -604,7 +568,7 @@ class _ResultPanel extends StatelessWidget {
         [
           _heading(
             Icons.check_circle_outline,
-            'Kopia wczytana — ${_equal(report)} z ${controlCountLabels.length} liczb zgodnych',
+            'Kopia wczytana — ${_equal(report)} z ${controlCountLabels.length} liczb zgodnych',
             foreground,
             text,
           ),
@@ -623,7 +587,7 @@ class _ResultPanel extends StatelessWidget {
         [
           _heading(
             Icons.block,
-            'Nie wczytano — dane w aplikacji bez zmian',
+            'Nie wczytano — dane w aplikacji bez zmian',
             foreground,
             text,
           ),
@@ -635,7 +599,7 @@ class _ResultPanel extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: Text(
-                'Plik nie przeszedł sprawdzenia, więc liczb z pliku nie ma.',
+                'Plik nie przeszedł sprawdzenia, więc liczb z pliku nie ma.',
                 style: text.bodyMedium?.copyWith(color: foreground),
               ),
             ),
@@ -648,7 +612,7 @@ class _ResultPanel extends StatelessWidget {
         [
           _heading(
             Icons.block,
-            'Nie wczytano — dane w aplikacji bez zmian',
+            'Nie wczytano — dane w aplikacji bez zmian',
             foreground,
             text,
           ),
@@ -669,7 +633,7 @@ class _ResultPanel extends StatelessWidget {
           ),
           _meta([name, _size(size)], muted, text),
           Text(
-            'Liczby wyżej pokazują, co jest teraz w aplikacji. Błąd: $errorType.',
+            'Liczby wyżej pokazują, co jest teraz w aplikacji. Błąd: $errorType.',
             style: text.bodyMedium?.copyWith(color: foreground),
           ),
         ],
@@ -702,9 +666,9 @@ class _ResultPanel extends StatelessWidget {
     labels: controlCountLabels,
     left: report.inFile!,
     right: report.inDatabase,
-    leftName: 'w pliku',
-    rightName: 'w aplikacji',
-    rightHeader: unchanged ? 'w aplikacji\n(bez zmian)' : null,
+    leftName: 'w pliku',
+    rightName: 'w aplikacji',
+    rightHeader: unchanged ? 'w aplikacji\n(bez zmian)' : null,
     color: color,
   );
 

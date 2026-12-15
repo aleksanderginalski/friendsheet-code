@@ -44,7 +44,7 @@ void main() {
   );
 
   testWidgets(
-    'ISSUE-006: a write through drift asks for a background backup once the backup is configured',
+    'ISSUE-006: a write through drift asks for a background backup once the backup is configured',
     (tester) async {
       await tester.runAsync(
         () => BackupSettingsStore(File('${dir.path}/data/backup.json')).write(
@@ -122,8 +122,36 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.byType(DataStateScreen), findsOneWidget);
-    expect(find.text('Dane w aplikacji'), findsOneWidget);
+    expect(find.text('Dane w aplikacji'), findsOneWidget);
   });
+
+  testWidgets(
+    'ISSUE-030: Flutter\'s own widgets speak Polish to the screen reader — "Wstecz", "Zamknij menu" — not "Back", '
+    '"Dismiss menu"',
+    (tester) async {
+      final SemanticsHandle semantics = tester.ensureSemantics();
+      await tester.pumpWidget(app());
+      final MaterialApp materialApp = tester.widget(find.byType(MaterialApp));
+      expect(materialApp.locale, const Locale('pl'));
+      final MaterialLocalizations l10n = MaterialLocalizations.of(
+        tester.element(find.byType(Scaffold)),
+      );
+      expect(l10n.backButtonTooltip, 'Wstecz');
+      expect(l10n.menuDismissLabel, 'Zamknij menu');
+
+      await tester.tap(find.byTooltip('Więcej'));
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('Zamknij menu'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('Dismiss')), findsNothing);
+
+      await tester.tap(find.text('Stan danych'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byTooltip('Wstecz'), findsOneWidget);
+      expect(find.byTooltip('Back'), findsNothing);
+      semantics.dispose();
+    },
+  );
 
   for (final Brightness brightness in Brightness.values) {
     testWidgets('accessibility guidelines hold in ${brightness.name} mode', (

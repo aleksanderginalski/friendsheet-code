@@ -43,7 +43,7 @@ class _BackupSetupScreenState extends State<BackupSetupScreen> {
     BackupSetupStep.savingKey:
         'Wybierz miejsce na plik klucza: Dysk Google, folder na kopię.',
     BackupSetupStep.savingBackup:
-        'Wybierz miejsce na plik kopii: ten sam folder w Dysku Google.',
+        'Wybierz miejsce na plik kopii: ten sam folder w Dysku Google.',
     BackupSetupStep.firstBackup: 'Robię pierwszą kopię…',
   };
 
@@ -141,14 +141,14 @@ class _BackupSetupScreenState extends State<BackupSetupScreen> {
           ),
           children: [
             Text(
-              'Kopia to jeden zaszyfrowany plik w Twoim Dysku Google. Każda kopia go nadpisuje, a w środku są też '
-              'stany bazy z ostatnich 30 dni. Szyfruje go telefon, więc Dysk dostaje tylko zaszyfrowany plik.',
+              'Kopia to jeden zaszyfrowany plik w Twoim Dysku Google. Każda kopia go nadpisuje, a w środku są też '
+              'stany bazy z ostatnich 30 dni. Szyfruje go telefon, więc Dysk dostaje tylko zaszyfrowany plik.',
               style: body,
             ),
             const SizedBox(height: 12),
             Text(
-              'Do otwarcia kopii potrzebne są trzy rzeczy: plik kopii, plik klucza i hasło. Bez hasła albo pliku '
-              'klucza kopii nie otworzysz — hasła nie da się odzyskać. Hasło zapisz poza telefonem i poza Dyskiem.',
+              'Do otwarcia kopii potrzebne są trzy rzeczy: plik kopii, plik klucza i hasło. Bez hasła albo pliku '
+              'klucza kopii nie otworzysz — hasła nie da się odzyskać. Hasło zapisz poza telefonem i poza Dyskiem.',
               style: body,
             ),
             const SizedBox(height: 12),
@@ -160,7 +160,7 @@ class _BackupSetupScreenState extends State<BackupSetupScreen> {
             if (widget.replacesExisting)
               const WarningBox([
                 'nowa konfiguracja tworzy nowy klucz. Poprzedni plik klucza nie otworzy nowych kopii. Poprzednia '
-                    'kopia zostaje w Dysku i otwiera ją tylko poprzedni klucz.',
+                    'kopia zostaje w Dysku i otwiera ją tylko poprzedni klucz.',
               ]),
             const SizedBox(height: 20),
             TextField(
@@ -228,7 +228,7 @@ class _BackupSetupScreenState extends State<BackupSetupScreen> {
                 minimumSize: const Size.fromHeight(48),
               ),
               onPressed: busy ? null : _start,
-              child: const Text('Utwórz klucz i pierwszą kopię'),
+              child: const Text('Utwórz klucz i pierwszą kopię'),
             ),
           ],
         ),

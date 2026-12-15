@@ -95,7 +95,7 @@ void main() {
       tester,
       () => find.text('Ostatnia udana kopia').evaluate().isNotEmpty,
     );
-    await reveal(tester, find.text('Kopia z pierwszej wersji'));
+    await reveal(tester, find.text('Kopia z pierwszej wersji'));
   }
 
   /// The texts of the warning container (#8), or null without one.
@@ -122,27 +122,27 @@ void main() {
       );
 
   testWidgets(
-    'A — not configured: the warning, "Skonfiguruj kopię", nothing else',
+    'A — not configured: the warning, "Skonfiguruj kopię", nothing else',
     (tester) async {
       await open(tester);
       final List<String> texts = textsOnScreen();
       expect(texts, contains('jeszcze nie było'));
       expect(
         warning(tester),
-        'Uwaga: kopii jeszcze nie było. Dane w aplikacji nie mają kopii poza telefonem.',
+        'Uwaga: kopii jeszcze nie było. Dane w aplikacji nie mają kopii poza telefonem.',
       );
       expect(button(tester, 'Skonfiguruj kopię'), isA<OutlinedButton>());
       expect(find.text('Zrób kopię teraz'), findsNothing);
       expect(find.text('Skonfiguruj kopię od nowa'), findsNothing);
-      expect(find.text('Stany bazy w kopii'), findsNothing);
-      expect(find.textContaining('Kopia jest zapisana w Dysku'), findsNothing);
+      expect(find.text('Stany bazy w kopii'), findsNothing);
+      expect(find.textContaining('Kopia jest zapisana w Dysku'), findsNothing);
       // One filled action on the screen: "Wczytaj kopię".
       expect(find.byType(FilledButton), findsOneWidget);
     },
   );
 
   testWidgets(
-    'B — fresh, made in the background: "(w tle)", "dziś", the day states, the two sentences, no warning',
+    'B — fresh, made in the background: "(w tle)", "dziś", the day states, the two sentences, no warning',
     (tester) async {
       final DateTime at = now.subtract(const Duration(hours: 2));
       await state(
@@ -156,20 +156,34 @@ void main() {
       );
       await open(tester);
       final List<String> texts = textsOnScreen();
-      expect(texts, contains('${local(at)} (w tle)'));
+      expect(texts, contains('${local(at)} (w tle)'));
       expect(texts, contains('dziś'));
-      expect(texts, contains('Stany bazy w kopii'));
+      // ISSUE-030 (#7): "dziś" belongs to the value — under the date, at its right edge, not under the label.
+      final Finder date = find.text(
+        texts.firstWhere((t) => t.endsWith('tle)')),
+      );
+      final Finder today = find.text('dziś');
+      expect(tester.widget<Text>(today).textAlign, TextAlign.end);
+      expect(
+        tester.getTopLeft(today).dy,
+        greaterThanOrEqualTo(tester.getBottomLeft(date).dy),
+      );
+      expect(
+        tester.getTopRight(today).dx,
+        moreOrLessEquals(tester.getTopRight(date).dx, epsilon: 1),
+      );
+      expect(texts, contains('Stany bazy w kopii'));
       expect(texts, contains('12 dni, od 2026-12-03'));
       expect(
         texts,
         contains(
-          'Kopia jest zapisana w Dysku na telefonie. Do chmury wysyła ją aplikacja Dysk — Friendsheet nie widzi, kiedy.',
+          'Kopia jest zapisana w Dysku na telefonie. Do chmury wysyła ją aplikacja Dysk — Friendsheet nie widzi, kiedy.',
         ),
       );
       expect(
         texts,
         contains(
-          'Kopia w tle: ok. 10 minut po ostatniej zmianie, przy dłuższej pracy co godzinę; dokładny termin wyznacza Android.',
+          'Kopia w tle: ok. 10 minut po ostatniej zmianie, przy dłuższej pracy co godzinę; dokładny termin wyznacza Android.',
         ),
       );
       expect(warning(tester), isNull);
@@ -186,7 +200,7 @@ void main() {
   });
 
   group('#8 — the warning sentences (D13)', () {
-    test('a failed attempt after a fresh success: sentence (1) only', () {
+    test('a failed attempt after a fresh success: sentence (1) only', () {
       final List<String> s = backupWarningSentences(
         configured(
           lastSuccessAt: now.subtract(const Duration(days: 1)),
@@ -202,7 +216,7 @@ void main() {
       ]);
     });
 
-    test('a failure older than the last success: nothing', () {
+    test('a failure older than the last success: nothing', () {
       expect(
         backupWarningSentences(
           configured(
@@ -228,13 +242,13 @@ void main() {
       expect(s[0], startsWith('ostatnia próba kopii ('));
       expect(
         s[1],
-        'kopii jeszcze nie było. Dane w aplikacji nie mają kopii poza telefonem.',
+        'kopii jeszcze nie było. Dane w aplikacji nie mają kopii poza telefonem.',
       );
     });
   });
 
   testWidgets(
-    'D — a failed attempt and an 8-day-old backup: one container, the attempt first, the age under it',
+    'D — a failed attempt and an 8-day-old backup: one container, the attempt first, the age under it',
     (tester) async {
       final DateTime success = now.subtract(const Duration(days: 8, hours: 1));
       final DateTime failure = now.subtract(const Duration(hours: 1));
@@ -256,9 +270,9 @@ void main() {
         warning(tester),
         'Uwaga: ostatnia próba kopii (${local(failure)}) nie powiodła się: Aplikacja nie ma już dostępu do pliku kopii. '
         'Skonfiguruj kopię od nowa.\n'
-        'Ostatnia kopia ma 8 dni. Zmiany z tego czasu nie mają kopii poza telefonem.',
+        'Ostatnia kopia ma 8 dni. Zmiany z tego czasu nie mają kopii poza telefonem.',
       );
-      expect(textsOnScreen(), contains('${local(success)} (w tle)'));
+      expect(textsOnScreen(), contains('${local(success)} (w tle)'));
       expect(find.text('dziś'), findsNothing);
       expect(find.text('Zrób kopię teraz'), findsOneWidget);
     },
@@ -364,7 +378,7 @@ void main() {
         notice.style!.color,
         Theme.of(tester.element(find.text('Kopia zapasowa'))).colorScheme.error,
       );
-      expect(warning(tester), isNull, reason: '"busy" is not a failed backup');
+      expect(warning(tester), isNull, reason: '"busy" is not a failed backup');
       // The section reads backup.json again after the tap; let that read end before the folder goes.
       await settleIo(tester);
     },

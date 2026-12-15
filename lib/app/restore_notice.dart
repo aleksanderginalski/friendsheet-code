@@ -22,19 +22,19 @@ class RestoreNotice {
     return RestoreNotice._(
       failed: false,
       heading: result.day == null
-          ? 'Odtworzono kopię z ${formatLocal(result.createdAt)}.'
-          : 'Odtworzono stan z ${result.day} z kopii z ${formatLocal(result.createdAt)}.',
+          ? 'Odtworzono kopię z ${formatLocal(result.createdAt)}.'
+          : 'Odtworzono stan z ${result.day} z kopii z ${formatLocal(result.createdAt)}.',
       fingerprint: fingerprint,
       fingerprintBefore: migrated
-          ? 'Dane przeniesione z wersji ${result.schemaFrom} do ${result.schemaTo}, więc odcisk niżej różni się od '
-                'odcisku w kopii ('
-          : 'Odcisk danych w kopii: ',
+          ? 'Dane przeniesione z wersji ${result.schemaFrom} do ${result.schemaTo}, więc odcisk niżej różni się od '
+                'odcisku w kopii ('
+          : 'Odcisk danych w kopii: ',
       fingerprintAfter: migrated ? ').' : ' — ten sam co niżej.',
       backup: switch (result.backup) {
         RestoredBackup.kept =>
           'Kopia działa jak dotąd: ten sam klucz, ten sam plik.',
         RestoredBackup.continued =>
-          'Kopia działa dalej tym samym kluczem, do pliku, z którego odtworzono.',
+          'Kopia działa dalej tym samym kluczem, do pliku, z którego odtworzono.',
         RestoredBackup.notConfigured =>
           'Kopia nie jest skonfigurowana: Dysk nie pozwolił zapisywać do tego pliku. Skonfiguruj ją niżej — nowa '
               'konfiguracja utworzy nowy klucz.',
