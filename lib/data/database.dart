@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:drift/drift.dart';
+import 'package:drift/native.dart';
 
 part 'database.g.dart';
 
@@ -224,6 +227,11 @@ class PersonMedia extends Table {
 )
 class FriendsheetDatabase extends _$FriendsheetDatabase {
   FriendsheetDatabase(super.executor);
+
+  /// The database in [file] — on the phone `DataLocation.databaseFile` (data_location.dart). drift opens it lazily, at
+  /// the first query; creating it and checking its version happen then.
+  factory FriendsheetDatabase.atFile(File file) =>
+      FriendsheetDatabase(NativeDatabase.createInBackground(file));
 
   /// Stored in `PRAGMA user_version`. Every bump ships with a migration step in [migration], tested from the version
   /// before, and a new schema export (README → Baza danych).

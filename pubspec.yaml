@@ -23,9 +23,16 @@ dependencies:
   drift: 2.34.0
   # Bundles its own SQLite through build hooks, so the SQLite version does not depend on the phone's Android.
   sqlite3: ^3.5.2
+  # SHA-256 for the data fingerprint (lib/data/data_state.dart, Grobing's definition). Pure Dart, no permissions.
+  crypto: ^3.0.7
+  # The app's private support directory, where the database lives (main.dart). No permissions on Android.
+  path_provider: ^2.1.6
 
 dev_dependencies:
   flutter_test:
+    sdk: flutter
+  # The import on the emulator with the app's own code and storage (integration_test/, ISSUE-004).
+  integration_test:
     sdk: flutter
   flutter_lints: ^6.0.0
   drift_dev: 2.34.0

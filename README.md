@@ -3,8 +3,8 @@
 **Prywatny dziennik znajomości jednej osoby, na Androida.** Spotkanie zapisujesz w minutę, a po latach szybko wracasz do tego,
 kto był, co się działo i jak to wyglądało.
 
-> **Stan:** początek budowy, czyli aplikacja bez ekranów z przypiętym Flutterem, podpisem wydania, blokadą danych osobowych i schematem
-> bazy (jeszcze pustej). Co dalej:
+> **Stan:** początek budowy, czyli aplikacja bez ekranów z przypiętym Flutterem, podpisem wydania, blokadą danych osobowych, schematem
+> bazy i importem z pierwszej wersji (jeszcze bez przycisku: ten dojdzie z ekranem „Stan danych”). Co dalej:
 > [backlog w vaulcie](https://github.com/aleksanderginalski/friendsheet-vault/blob/main/backlog/BACKLOG.md).
 
 ## Dlaczego nowa wersja
@@ -88,6 +88,33 @@ Schemat w kodzie: `lib/data/database.dart`.
   trafia na telefon z prawdziwymi danymi, zanim aplikacja nie robi migawki bazy sprzed zmiany (ISSUE-007).
 - **Kształt kopii pierwszej wersji:** `dart run tool/copy_shape.dart <plik kopii>` wypisuje ścieżki pól, typy i liczby, nigdy wartości.
   Kopia leży poza repozytorium i tam zostaje.
+- **Gdzie leży baza:** `friendsheet.db` w prywatnym folderze aplikacji (`lib/data/data_location.dart`). Aplikacja otwiera ją przy każdym
+  starcie. Plik innej wersji schematu zatrzymuje start i zostaje bez zmian.
+- **Odcisk danych** (`lib/data/data_state.dart`, definicja z Grobinga bez zmian): SHA-256 z treści wszystkich tabel, razem z `id`,
+  i plików zdjęć. Ten sam odcisk znaczy te same dane. Zmiana definicji unieważnia każdy odcisk zapisany wcześniej.
+
+## Import z pierwszej wersji
+
+Aplikacja przenosi dane z kopii konta Firebase pierwszej wersji (`lib/import/`). Mapa pól jest w
+[`data-model.md`](https://github.com/aleksanderginalski/friendsheet-vault/blob/main/04_ARCHITECTURE/data-model.md) → *Map*.
+
+- **Wszystko albo nic.** Import to jedna transakcja: usuwa to, co zapisał poprzedni import, zapisuje kopię, porównuje bazę z plikiem
+  pole po polu i dopiero wtedy zatwierdza. Przerwany w dowolnym miejscu albo z jakąkolwiek różnicą zostawia bazę taką, jaka była.
+- **Powtarzalny.** Każde `id` nadaje import (według `createdAt`, potem starego identyfikatora), więc ten sam plik daje ten sam odcisk.
+  Do przejścia na nową aplikację import można powtarzać od zera.
+- **Odmawia, zamiast zgadywać:** przy nieznanym polu, kolekcji albo dokumencie, niepełnym pliku (liczby kontrolne z nagłówka), złamanej
+  regule (waga, nazwa do 50 znaków, dwa poziomy aktywności, pary wzajemne) i gdy w bazie jest coś, czego w żadnej kopii nie ma.
+  Komunikat podaje rodzaj rekordu, pole i liczbę, nigdy wartość.
+- **Dzień spotkania** liczy się według polskiego kalendarza (`lib/import/polish_day.dart`), nigdy według strefy urządzenia.
+- **Sprawdzenie na prawdziwej kopii — tylko na tym komputerze:**
+
+  ```sh
+  dart run tool/import_check.dart <plik kopii>
+  ```
+
+  Robi import do bazy w pamięci (plik z danymi nie powstaje) i wypisuje same liczby: liczby kontrolne „w pliku | w bazie”, wynik
+  porównania pole po polu, odcisk po trzech importach, zgodność dnia z kalendarzem komputera i SHA-256 pliku kopii przed i po.
+  Kończy się kodem 0 tylko wtedy, gdy wszystko się zgadza.
 
 ## Podpis wydania
 
