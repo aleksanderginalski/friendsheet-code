@@ -1,6 +1,8 @@
 import 'dart:io';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:friendsheet/app/theme.dart';
 
 // ISSUE-002: invariants of the repo that are expensive to break by accident.
 const String _appId = 'com.friendsheet.journal';
@@ -97,6 +99,49 @@ void main() {
           line,
           startsWith('!/android/app/src/main/res/'),
           reason: 'only app images may come back',
+        );
+      }
+    },
+  );
+
+  // ISSUE-008 (and ISSUE-002's note): the window behind the first Flutter frame and the launch screen have the theme's
+  // background in both modes, so a dark start does not flash white or black.
+  test(
+    'the Android window and launch screen take the theme background, light and dark',
+    () {
+      String hex(Color c) =>
+          '#${c.toARGB32().toRadixString(16).padLeft(8, '0').toUpperCase()}';
+      const String res = 'android/app/src/main/res';
+      for (final (String dir, FriendsheetPalette p) in [
+        ('values', FriendsheetPalette.light),
+        ('values-night', FriendsheetPalette.dark),
+      ]) {
+        final Match? colour = RegExp(
+          r'<color name="window_background">(#[0-9A-Fa-f]{8})</color>',
+        ).firstMatch(_read('$res/$dir/colors.xml'));
+        expect(colour, isNotNull, reason: '$dir/colors.xml');
+        expect(colour!.group(1)!.toUpperCase(), hex(p.background), reason: dir);
+        final String styles = _read('$res/$dir/styles.xml');
+        expect(
+          styles,
+          contains(
+            '<item name="android:windowBackground">@color/window_background</item>',
+          ),
+          reason: '$dir/styles.xml → NormalTheme',
+        );
+        expect(
+          styles,
+          contains(
+            '<item name="android:windowBackground">@drawable/launch_background</item>',
+          ),
+          reason: '$dir/styles.xml → LaunchTheme',
+        );
+      }
+      for (final String drawable in ['drawable', 'drawable-v21']) {
+        expect(
+          _read('$res/$drawable/launch_background.xml'),
+          contains('android:drawable="@color/window_background"'),
+          reason: drawable,
         );
       }
     },

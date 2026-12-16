@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Style D background, light; mirrors FriendsheetPalette.light.background in lib/app/theme.dart. The launch screen
+         and the window behind the first Flutter frame take it, so the start shows no other colour (ISSUE-008). -->
+    <color name="window_background">#FFFFFFFF</color>
+</resources>

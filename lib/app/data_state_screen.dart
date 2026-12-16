@@ -14,14 +14,15 @@ import '../import/import_from_document.dart';
 import '../import/importer.dart';
 import 'backup_setup_screen.dart';
 import 'data_rows.dart';
+import 'lip_button.dart';
 import 'restore_notice.dart';
 import 'warning_box.dart';
 
 /// "Stan danych" (ISSUE-005; vault 05_DESIGN/stan-danych.md): the numbers, the schema version, the data fingerprint
 /// and the backup — what the author checks to know the app has everything — and the import of the first version's
 /// copy with the file's numbers next to the app's. ISSUE-006 makes the backup section real: setup, "Zrób kopię
-/// teraz", the last success and the last failed attempt. The look is Flutter's default Material until ISSUE-008:
-/// colours only from the theme's colour scheme.
+/// teraz", the last success and the last failed attempt. The look is style D (theme.dart, vault
+/// 05_DESIGN/brand/style.md): colours only from the theme.
 class DataStateScreen extends StatefulWidget {
   const DataStateScreen({
     super.key,
@@ -335,27 +336,33 @@ class _DataStateScreenState extends State<DataStateScreen>
       ),
       const SizedBox(height: 12),
       if (_importing)
-        const SizedBox(
+        SizedBox(
           height: 48,
           child: Row(
             children: [
-              SizedBox(
+              const SizedBox(
                 width: 24,
                 height: 24,
                 child: CircularProgressIndicator(strokeWidth: 3),
               ),
-              SizedBox(width: 16),
-              Expanded(child: Text('Wczytuję kopię…')),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Text(
+                  'Wczytuję kopię…',
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
             ],
           ),
         )
       else
-        FilledButton(
-          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+        LipButton.filled(
+          label: 'Wczytaj kopię',
           // A database that cannot be read cannot show what the import would replace (spec: States); a backup that runs
           // from this screen holds the data lock (ISSUE-006).
           onPressed: canImport && !_backingUp ? _import : null,
-          child: const Text('Wczytaj kopię'),
         ),
       if (_result != null)
         KeyedSubtree(key: _resultKey, child: _ResultPanel(_result!)),
@@ -475,36 +482,30 @@ class _BackupBody extends StatelessWidget {
         if (warning.isNotEmpty) WarningBox(warning),
         const SizedBox(height: 12),
         if (s == null)
-          OutlinedButton(
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size.fromHeight(48),
-            ),
+          LipButton.outlined(
+            label: 'Skonfiguruj kopię',
             onPressed: busy ? null : onSetUp,
-            child: const Text('Skonfiguruj kopię'),
           )
         else ...[
           if (backingUp)
-            const SizedBox(
+            SizedBox(
               height: 48,
               child: Row(
                 children: [
-                  SizedBox(
+                  const SizedBox(
                     width: 24,
                     height: 24,
                     child: CircularProgressIndicator(strokeWidth: 3),
                   ),
-                  SizedBox(width: 16),
-                  Expanded(child: Text('Robię kopię…')),
+                  const SizedBox(width: 16),
+                  Expanded(child: Text('Robię kopię…', style: help)),
                 ],
               ),
             )
           else
-            OutlinedButton(
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size.fromHeight(48),
-              ),
+            LipButton.outlined(
+              label: 'Zrób kopię teraz',
               onPressed: busy ? null : onBackUpNow,
-              child: const Text('Zrób kopię teraz'),
             ),
           if (notice != null)
             Padding(
@@ -567,7 +568,7 @@ class _ResultPanel extends StatelessWidget {
           when report.imported =>
         [
           _heading(
-            Icons.check_circle_outline,
+            Icons.check_circle_rounded,
             'Kopia wczytana — ${_equal(report)} z ${controlCountLabels.length} liczb zgodnych',
             foreground,
             text,
@@ -586,7 +587,7 @@ class _ResultPanel extends StatelessWidget {
       ) =>
         [
           _heading(
-            Icons.block,
+            Icons.block_rounded,
             'Nie wczytano — dane w aplikacji bez zmian',
             foreground,
             text,
@@ -611,7 +612,7 @@ class _ResultPanel extends StatelessWidget {
       ) =>
         [
           _heading(
-            Icons.block,
+            Icons.block_rounded,
             'Nie wczytano — dane w aplikacji bez zmian',
             foreground,
             text,
@@ -626,7 +627,7 @@ class _ResultPanel extends StatelessWidget {
       ) =>
         [
           _heading(
-            Icons.error_outline,
+            Icons.error_rounded,
             'Wczytywanie przerwane błędem',
             foreground,
             text,

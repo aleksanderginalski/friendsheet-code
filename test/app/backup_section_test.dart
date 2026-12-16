@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:friendsheet/app/backup_setup_screen.dart';
 import 'package:friendsheet/app/data_state_screen.dart';
+import 'package:friendsheet/app/lip_button.dart';
 import 'package:friendsheet/backup/age/age.dart';
 import 'package:friendsheet/backup/backup_archive.dart';
 import 'package:friendsheet/backup/backup_settings.dart';
@@ -101,7 +102,7 @@ void main() {
   /// The texts of the warning container (#8), or null without one.
   String? warning(WidgetTester tester) {
     final Finder box = find.ancestor(
-      of: find.byIcon(Icons.warning_amber_rounded),
+      of: find.byIcon(Icons.warning_rounded),
       matching: find.byType(Container),
     );
     if (box.evaluate().isEmpty) return null;
@@ -131,13 +132,19 @@ void main() {
         warning(tester),
         'Uwaga: kopii jeszcze nie było. Dane w aplikacji nie mają kopii poza telefonem.',
       );
-      expect(button(tester, 'Skonfiguruj kopię'), isA<OutlinedButton>());
-      expect(find.text('Zrób kopię teraz'), findsNothing);
+      expect(
+        tester.widget<LipButton>(findButton('Skonfiguruj kopię')).filled,
+        isFalse,
+      );
+      expect(findButton('Zrób kopię teraz'), findsNothing);
       expect(find.text('Skonfiguruj kopię od nowa'), findsNothing);
       expect(find.text('Stany bazy w kopii'), findsNothing);
       expect(find.textContaining('Kopia jest zapisana w Dysku'), findsNothing);
       // One filled action on the screen: "Wczytaj kopię".
-      expect(find.byType(FilledButton), findsOneWidget);
+      expect(
+        find.byWidgetPredicate((w) => w is LipButton && w.filled),
+        findsOneWidget,
+      );
     },
   );
 
@@ -187,9 +194,12 @@ void main() {
         ),
       );
       expect(warning(tester), isNull);
-      expect(button(tester, 'Zrób kopię teraz'), isA<OutlinedButton>());
+      expect(
+        tester.widget<LipButton>(findButton('Zrób kopię teraz')).filled,
+        isFalse,
+      );
       expect(button(tester, 'Skonfiguruj kopię od nowa'), isA<TextButton>());
-      expect(find.text('Skonfiguruj kopię'), findsNothing);
+      expect(findButton('Skonfiguruj kopię'), findsNothing);
     },
   );
 
@@ -265,7 +275,7 @@ void main() {
         ),
       );
       await open(tester);
-      expect(find.byIcon(Icons.warning_amber_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.warning_rounded), findsOneWidget);
       expect(
         warning(tester),
         'Uwaga: ostatnia próba kopii (${local(failure)}) nie powiodła się: Aplikacja nie ma już dostępu do pliku kopii. '
@@ -274,7 +284,7 @@ void main() {
       );
       expect(textsOnScreen(), contains('${local(success)} (w tle)'));
       expect(find.text('dziś'), findsNothing);
-      expect(find.text('Zrób kopię teraz'), findsOneWidget);
+      expect(findButton('Zrób kopię teraz'), findsOneWidget);
     },
   );
 
@@ -310,8 +320,8 @@ void main() {
         message.style!.color,
         Theme.of(tester.element(find.text('Kopia zapasowa'))).colorScheme.error,
       );
-      expect(find.text('Zrób kopię teraz'), findsNothing);
-      expect(find.text('Skonfiguruj kopię'), findsNothing);
+      expect(findButton('Zrób kopię teraz'), findsNothing);
+      expect(findButton('Skonfiguruj kopię'), findsNothing);
       expect(button(tester, 'Skonfiguruj kopię od nowa').onPressed, isNotNull);
       expect(find.text('Ostatnia udana kopia'), findsNothing);
     },
@@ -332,15 +342,18 @@ void main() {
       );
       await open(tester);
       drive.writeGate = Completer<void>();
-      await tester.tap(find.text('Zrób kopię teraz'));
+      await tester.tap(findButton('Zrób kopię teraz'));
       await until(
         tester,
         () => find.text('Robię kopię…').evaluate().isNotEmpty,
       );
-      expect(find.text('Zrób kopię teraz'), findsNothing);
+      expect(findButton('Zrób kopię teraz'), findsNothing);
       expect(button(tester, 'Skonfiguruj kopię od nowa').onPressed, isNull);
-      await reveal(tester, find.text('Wczytaj kopię'));
-      expect(button(tester, 'Wczytaj kopię').onPressed, isNull);
+      await reveal(tester, findButton('Wczytaj kopię'));
+      expect(
+        tester.widget<LipButton>(findButton('Wczytaj kopię')).onPressed,
+        isNull,
+      );
       drive.writeGate!.complete();
       await until(tester, () => find.text('dziś').evaluate().isNotEmpty);
       await reveal(tester, find.text('Kopia zapasowa'));
@@ -363,7 +376,7 @@ void main() {
       );
       await open(tester);
       await lock.tryAcquire(); // a background backup runs
-      await tester.tap(find.text('Zrób kopię teraz'));
+      await tester.tap(findButton('Zrób kopię teraz'));
       await until(
         tester,
         () => find
@@ -398,7 +411,8 @@ void main() {
           );
         }
         await open(tester);
-        await tester.tap(find.text(label));
+        // "Skonfiguruj kopię" is a lip button (capitals on screen), "… od nowa" a text button.
+        await tester.tap(replaces ? find.text(label) : findButton(label));
         await tester.pumpAndSettle();
         final BackupSetupScreen screen = tester.widget(
           find.byType(BackupSetupScreen),
@@ -429,7 +443,7 @@ void main() {
         );
         await tester.pumpWidget(const SizedBox());
         await open(tester, mode: mode); // D
-        await reveal(tester, find.text('Zrób kopię teraz'));
+        await reveal(tester, findButton('Zrób kopię teraz'));
         await expectTouchAndContrast(tester);
         semantics.dispose();
       },

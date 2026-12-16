@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'app/friendsheet_app.dart';
@@ -19,6 +21,7 @@ import 'import/copy_documents.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  LicenseRegistry.addLicense(_nunitoLicence);
   final DataLocation location = DataLocation.inDirectory(
     await getApplicationSupportDirectory(),
   );
@@ -35,6 +38,13 @@ Future<void> main() async {
       reopen: () => openAppData(location, cache),
     ),
   );
+}
+
+/// The licence of the bundled typeface (ISSUE-008, pubspec.yaml → fonts), in the app's list of licences.
+Stream<LicenseEntry> _nunitoLicence() async* {
+  yield LicenseEntryWithLineBreaks(<String>[
+    'Nunito',
+  ], await rootBundle.loadString('assets/fonts/OFL-Nunito.txt'));
 }
 
 /// Opens the app's data — at the start, and again after a restore replaced it (ISSUE-007), in this order:

@@ -17,15 +17,15 @@ class WarningBox extends StatelessWidget {
     ).textTheme.bodyMedium?.copyWith(color: colors.onErrorContainer);
     return Container(
       margin: const EdgeInsets.only(top: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: colors.errorContainer,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(16),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.warning_amber_rounded, color: colors.onErrorContainer),
+          Icon(Icons.warning_rounded, color: colors.onErrorContainer),
           const SizedBox(width: 10),
           Expanded(
             child: Column(

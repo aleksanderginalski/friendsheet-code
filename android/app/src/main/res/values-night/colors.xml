@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Style D background, dark; mirrors FriendsheetPalette.dark.background in lib/app/theme.dart. A dark start does
+         not flash white or black before the first Flutter frame (ISSUE-008, ISSUE-002). -->
+    <color name="window_background">#FF131C1A</color>
+</resources>

@@ -3,11 +3,12 @@ import 'package:flutter/material.dart';
 import '../backup/backup_archive.dart';
 import '../backup/backup_service.dart';
 import '../backup/backup_settings.dart';
+import 'lip_button.dart';
 import 'warning_box.dart';
 
 /// "Konfiguracja kopii" (ISSUE-006; vault 05_DESIGN/konfiguracja-kopii.md): the passphrase twice, then two "save as"
 /// windows — the key file, then the backup file — and the first backup. Taken from Grobing's backup_setup_screen.dart;
-/// the look is Flutter's default Material until ISSUE-008: colours only from the theme's colour scheme.
+/// the look is style D (theme.dart, vault 05_DESIGN/brand/style.md): colours only from the theme.
 class BackupSetupScreen extends StatefulWidget {
   const BackupSetupScreen({
     super.key,
@@ -180,7 +181,6 @@ class _BackupSetupScreenState extends State<BackupSetupScreen> {
               onSubmitted: (_) => _repeatFocus.requestFocus(),
               decoration: InputDecoration(
                 labelText: 'Hasło',
-                border: const OutlineInputBorder(),
                 errorText: _passphraseError,
               ),
             ),
@@ -199,7 +199,6 @@ class _BackupSetupScreenState extends State<BackupSetupScreen> {
               },
               decoration: InputDecoration(
                 labelText: 'Powtórz hasło',
-                border: const OutlineInputBorder(),
                 errorText: _repeatError,
               ),
             ),
@@ -210,8 +209,8 @@ class _BackupSetupScreenState extends State<BackupSetupScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const SizedBox(
-                      width: 20,
-                      height: 20,
+                      width: 24,
+                      height: 24,
                       child: CircularProgressIndicator(strokeWidth: 3),
                     ),
                     const SizedBox(width: 16),
@@ -223,12 +222,9 @@ class _BackupSetupScreenState extends State<BackupSetupScreen> {
               ),
             if (_problem != null) WarningBox([_problem!], prefixed: false),
             const SizedBox(height: 16),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(48),
-              ),
+            LipButton.filled(
+              label: 'Utwórz klucz i pierwszą kopię',
               onPressed: busy ? null : _start,
-              child: const Text('Utwórz klucz i pierwszą kopię'),
             ),
           ],
         ),

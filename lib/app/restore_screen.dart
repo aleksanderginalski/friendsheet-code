@@ -10,6 +10,7 @@ import '../data/database.dart';
 import '../import/copy_documents.dart';
 import 'data_rows.dart';
 import 'data_state_screen.dart' show backupDaysLabel, dataStateMainCounts;
+import 'lip_button.dart';
 import 'restore_notice.dart';
 import 'warning_box.dart';
 
@@ -17,7 +18,7 @@ import 'warning_box.dart';
 /// "open" window and the passphrase; "Otwórz kopię" checks the backup and shows what it holds — the newest state, and
 /// on the row "Stan z dnia" every day state (O3 = B) — and only "Odtwórz stan z …" replaces the phone's data. Taken from
 /// Grobing's restore_screen.dart (its ISSUE-009) and split in the two steps of `restore_service.dart` (O1). The look is
-/// Flutter's default Material until ISSUE-008.
+/// style D (theme.dart, vault 05_DESIGN/brand/style.md).
 class RestoreScreen extends StatefulWidget {
   const RestoreScreen({
     super.key,
@@ -383,10 +384,7 @@ class _RestoreScreenState extends State<RestoreScreen> {
         autocorrect: false,
         keyboardType: TextInputType.visiblePassword,
         textInputAction: TextInputAction.done,
-        decoration: const InputDecoration(
-          labelText: 'Hasło',
-          border: OutlineInputBorder(),
-        ),
+        decoration: const InputDecoration(labelText: 'Hasło'),
       ),
       if (_problem != null)
         WarningBox([
@@ -535,18 +533,11 @@ class _RestoreScreenState extends State<RestoreScreen> {
 
   static Widget _outlined(String label, VoidCallback? onPressed) => Padding(
     padding: const EdgeInsets.only(top: 4),
-    child: OutlinedButton(
-      style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-      onPressed: onPressed,
-      child: Text(label),
-    ),
+    child: LipButton.outlined(label: label, onPressed: onPressed),
   );
 
-  static Widget _filled(String label, VoidCallback? onPressed) => FilledButton(
-    style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-    onPressed: onPressed,
-    child: Text(label, textAlign: TextAlign.center),
-  );
+  static Widget _filled(String label, VoidCallback? onPressed) =>
+      LipButton.filled(label: label, onPressed: onPressed);
 
   static Widget _progress(String label, TextStyle? style) => ConstrainedBox(
     constraints: const BoxConstraints(minHeight: 48),
@@ -608,7 +599,10 @@ class _DayRow extends StatelessWidget {
                 ),
                 if (onTap != null) ...[
                   const SizedBox(width: 4),
-                  Icon(Icons.expand_more, color: theme.colorScheme.primary),
+                  Icon(
+                    Icons.expand_more_rounded,
+                    color: theme.colorScheme.primary,
+                  ),
                 ],
               ],
             ),

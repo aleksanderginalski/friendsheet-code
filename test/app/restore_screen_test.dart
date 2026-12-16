@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:friendsheet/app/data_state_screen.dart';
 import 'package:friendsheet/app/friendsheet_app.dart';
+import 'package:friendsheet/app/lip_button.dart';
 import 'package:friendsheet/app/restore_notice.dart';
 import 'package:friendsheet/app/restore_screen.dart';
 import 'package:friendsheet/backup/backup_service.dart';
@@ -155,8 +156,8 @@ void main() {
   Future<DataState> phoneState(WidgetTester tester) async =>
       (await tester.runAsync(() => stateOfFile(location.databaseFile)))!;
 
-  FilledButton filled(WidgetTester tester, String label) =>
-      tester.widget<FilledButton>(find.widgetWithText(FilledButton, label));
+  LipButton filled(WidgetTester tester, String label) =>
+      tester.widget<LipButton>(findButton(label));
 
   /// ⋮ → "Odtwórz z kopii", both files picked, the passphrase typed.
   Future<void> toStep1(
@@ -176,8 +177,8 @@ void main() {
     onScreen?.call();
     await tester.pumpAndSettle();
     // At large text the buttons stand below the fold, not even built yet: scrolled to.
-    await reveal(tester, find.text('Wybierz plik kopii'));
-    await tester.tap(find.text('Wybierz plik kopii'));
+    await reveal(tester, findButton('Wybierz plik kopii'));
+    await tester.tap(findButton('Wybierz plik kopii'));
     await until(
       tester,
       () => find
@@ -185,8 +186,8 @@ void main() {
           .evaluate()
           .isNotEmpty,
     );
-    await reveal(tester, find.text('Wybierz plik klucza'));
-    await tester.tap(find.text('Wybierz plik klucza'));
+    await reveal(tester, findButton('Wybierz plik klucza'));
+    await tester.tap(findButton('Wybierz plik klucza'));
     await until(
       tester,
       () => find
@@ -198,20 +199,21 @@ void main() {
     await tester.enterText(find.byType(TextField), passphrase);
     // The button's colours animate from disabled to enabled, and the contrast check reads pixels: the button whole on
     // screen, its colours settled.
-    await reveal(tester, find.text('Otwórz kopię'));
+    await reveal(tester, findButton('Otwórz kopię'));
     await tester.pump(const Duration(milliseconds: 400));
   }
 
   /// "Otwórz kopię", then step 2 with the phone's numbers read (real I/O) and its button built at the end of the list.
   Future<void> openBackup(WidgetTester tester) async {
-    await reveal(tester, find.text('Otwórz kopię'));
-    await tester.tap(find.text('Otwórz kopię'));
+    await reveal(tester, findButton('Otwórz kopię'));
+    await tester.tap(findButton('Otwórz kopię'));
     await until(tester, () => find.text('W kopii').evaluate().isNotEmpty);
     await tester.drag(find.byType(ListView), const Offset(0, -20000));
     await tester.pump();
     await until(
       tester,
-      () => find.textContaining('Odtwórz stan z').evaluate().isNotEmpty,
+      () =>
+          findButton('Odtwórz stan z', startsWith: true).evaluate().isNotEmpty,
     );
     await tester.pump(const Duration(milliseconds: 400));
   }
@@ -268,8 +270,8 @@ void main() {
     // O10: the passphrase is gone with step 1.
     expect(find.byType(TextField), findsNothing);
 
-    await reveal(tester, find.text('Odtwórz stan z 2026-12-15'));
-    await tester.tap(find.text('Odtwórz stan z 2026-12-15'));
+    await reveal(tester, findButton('Odtwórz stan z 2026-12-15'));
+    await tester.tap(findButton('Odtwórz stan z 2026-12-15'));
     await until(
       tester,
       () => find.textContaining('Odtworzono kopię z').evaluate().isNotEmpty,
@@ -348,8 +350,8 @@ void main() {
       await reveal(tester, find.text('Spotkania'));
       expect(find.textContaining('≠'), findsWidgets);
 
-      await reveal(tester, find.text('Odtwórz stan z 2026-12-14'));
-      await tester.tap(find.text('Odtwórz stan z 2026-12-14'));
+      await reveal(tester, findButton('Odtwórz stan z 2026-12-14'));
+      await tester.tap(findButton('Odtwórz stan z 2026-12-14'));
       await tester.pumpAndSettle();
       expect(find.text('Zastąpić dane w telefonie?'), findsOneWidget);
       expect(
@@ -363,7 +365,7 @@ void main() {
       await settleIo(tester);
       expect((await phoneState(tester)).fingerprint, before);
 
-      await tester.tap(find.text('Odtwórz stan z 2026-12-14'));
+      await tester.tap(findButton('Odtwórz stan z 2026-12-14'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Zastąp dane'));
       await until(
@@ -389,8 +391,8 @@ void main() {
       final TestBackup b = await twoDays(tester);
       await tester.pumpWidget(app());
       await toStep1(tester, b, passphrase: 'złe hasło');
-      await reveal(tester, find.text('Otwórz kopię'));
-      await tester.tap(find.text('Otwórz kopię'));
+      await reveal(tester, findButton('Otwórz kopię'));
+      await tester.tap(findButton('Otwórz kopię'));
       await until(
         tester,
         () => find
@@ -400,7 +402,7 @@ void main() {
       );
       expect(find.text('Dane w telefonie są nietknięte.'), findsOneWidget);
       expect(find.text('W kopii', skipOffstage: false), findsNothing);
-      await reveal(tester, find.text('Otwórz kopię'));
+      await reveal(tester, findButton('Otwórz kopię'));
       expect(
         filled(tester, 'Otwórz kopię').onPressed,
         isNotNull,
@@ -515,8 +517,8 @@ void main() {
       await tester.runAsync(
         () => Directory('${data.path}/restore-staging').delete(recursive: true),
       );
-      await reveal(tester, find.text('Odtwórz stan z 2026-12-15'));
-      await tester.tap(find.text('Odtwórz stan z 2026-12-15'));
+      await reveal(tester, findButton('Odtwórz stan z 2026-12-15'));
+      await tester.tap(findButton('Odtwórz stan z 2026-12-15'));
       await until(
         tester,
         () => find
@@ -532,7 +534,7 @@ void main() {
         find.text('Dane w telefonie są nietknięte.', skipOffstage: false),
         findsOneWidget,
       );
-      await reveal(tester, find.text('Wybierz plik kopii'));
+      await reveal(tester, findButton('Wybierz plik kopii'));
       expect(
         find.textContaining('friendsheet-kopia.age ·', skipOffstage: false),
         findsOneWidget,
@@ -565,8 +567,8 @@ void main() {
           ),
         ),
       );
-      await reveal(tester, find.text('Wybierz plik kopii'));
-      await tester.tap(find.text('Wybierz plik kopii'));
+      await reveal(tester, findButton('Wybierz plik kopii'));
+      await tester.tap(findButton('Wybierz plik kopii'));
       await until(
         tester,
         () => find
@@ -574,8 +576,8 @@ void main() {
             .evaluate()
             .isNotEmpty,
       );
-      await reveal(tester, find.text('Wybierz plik klucza'));
-      await tester.tap(find.text('Wybierz plik klucza'));
+      await reveal(tester, findButton('Wybierz plik klucza'));
+      await tester.tap(findButton('Wybierz plik klucza'));
       await until(
         tester,
         () => find
@@ -593,8 +595,8 @@ void main() {
       await reveal(tester, find.text('Spotkania'));
       expect(find.textContaining('—'), findsWidgets);
       expect(find.textContaining('≠'), findsNothing);
-      await reveal(tester, find.text('Odtwórz stan z 2026-12-15'));
-      await tester.tap(find.text('Odtwórz stan z 2026-12-15'));
+      await reveal(tester, findButton('Odtwórz stan z 2026-12-15'));
+      await tester.tap(findButton('Odtwórz stan z 2026-12-15'));
       await tester.pumpAndSettle();
       expect(find.text('Zastąpić dane w telefonie?'), findsOneWidget);
       await tester.tap(find.text('Anuluj'));
@@ -610,8 +612,8 @@ void main() {
     await toStep1(tester, b);
     final Completer<void> gate = Completer<void>();
     docs.readGates[docs.files.keys.first] = gate;
-    await reveal(tester, find.text('Otwórz kopię'));
-    await tester.tap(find.text('Otwórz kopię'));
+    await reveal(tester, findButton('Otwórz kopię'));
+    await tester.tap(findButton('Otwórz kopię'));
     await until(
       tester,
       () => find.text('Pobieram plik kopii…').evaluate().isNotEmpty,
@@ -641,7 +643,7 @@ void main() {
     await toStep1(tester, b);
     await openBackup(tester);
     await reveal(tester, find.text('Stan z dnia'));
-    expect(find.byIcon(Icons.expand_more), findsNothing);
+    expect(find.byIcon(Icons.expand_more_rounded), findsNothing);
     await tester.tap(find.text('Stan z dnia'));
     await tester.pumpAndSettle();
     expect(find.byType(BottomSheet), findsNothing);
@@ -706,7 +708,7 @@ void main() {
       onScreen: () => tester.platformDispatcher.textScaleFactorTestValue = 2.0,
     );
     await openBackup(tester);
-    await reveal(tester, find.text('Odtwórz stan z 2026-12-15'));
+    await reveal(tester, findButton('Odtwórz stan z 2026-12-15'));
     await reveal(tester, find.text('Stan z dnia'));
     await tester.tap(find.text('Stan z dnia'));
     await tester.pumpAndSettle();
@@ -783,7 +785,7 @@ void main() {
           find.textContaining('Odtworzenie zostało przerwane:'),
           findsOneWidget,
         );
-        expect(find.byIcon(Icons.error_outline), findsOneWidget);
+        expect(find.byIcon(Icons.error_rounded), findsOneWidget);
         final Container panel = tester.widget(
           find
               .ancestor(

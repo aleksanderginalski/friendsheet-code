@@ -95,8 +95,8 @@ class RestoreNoticePanel extends StatelessWidget {
             children: [
               Icon(
                 notice.failed
-                    ? Icons.error_outline
-                    : Icons.check_circle_outline,
+                    ? Icons.error_rounded
+                    : Icons.check_circle_rounded,
                 color: foreground,
                 size: 20,
               ),

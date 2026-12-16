@@ -14,6 +14,7 @@ import 'data_state_screen.dart';
 import 'restore_notice.dart';
 import 'restore_screen.dart';
 import 'start_screen.dart';
+import 'theme.dart';
 
 /// Everything that holds the open database — built at the start and again after a restore (`main.dart`).
 class AppData {
@@ -30,7 +31,7 @@ class AppData {
 
 /// Friendsheet — a private journal of one person's friendships.
 ///
-/// The look comes with ISSUE-008; until then Flutter's own light and dark themes, following the phone's setting.
+/// The look is style D (ISSUE-008, `theme.dart`), light or dark after the phone's setting.
 /// [database] is opened by `main.dart` before the first frame (ISSUE-004); the "Stan danych" screen is the first to
 /// read it (ISSUE-005). While the app runs, every write through drift asks for a background backup (ISSUE-006). After a
 /// restore (ISSUE-007) the app opens its data again through [reopen] and starts over on "Stan danych" with the notice.
@@ -129,8 +130,9 @@ class _FriendsheetAppState extends State<FriendsheetApp> {
       key: ValueKey<int>(_generation),
       title: 'Friendsheet',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(brightness: Brightness.light),
-      darkTheme: ThemeData(brightness: Brightness.dark),
+      // Style D, light and dark (theme.dart); the phone's setting picks one.
+      theme: FriendsheetTheme.light,
+      darkTheme: FriendsheetTheme.dark,
       themeMode: ThemeMode.system,
       // Polish only (PROJECT_BRIEF §3: no English version): Flutter's own widgets — the back button's tooltip, the menu's
       // barrier — speak Polish to the screen reader instead of "Back" and "Dismiss menu" (ISSUE-030).

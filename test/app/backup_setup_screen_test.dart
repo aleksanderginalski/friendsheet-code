@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:friendsheet/app/backup_setup_screen.dart';
+import 'package:friendsheet/app/lip_button.dart';
 import 'package:friendsheet/backup/backup_archive.dart';
 import 'package:friendsheet/backup/backup_settings.dart';
 import 'package:friendsheet/data/database.dart';
@@ -90,8 +91,8 @@ void main() {
   }
 
   Future<void> create(WidgetTester tester) async {
-    await reveal(tester, find.text('Utwórz klucz i pierwszą kopię'));
-    await tester.tap(find.text('Utwórz klucz i pierwszą kopię'));
+    await reveal(tester, findButton('Utwórz klucz i pierwszą kopię'));
+    await tester.tap(findButton('Utwórz klucz i pierwszą kopię'));
     await tester.pump();
   }
 
@@ -118,11 +119,8 @@ void main() {
         tester.widget<TextField>(field('Powtórz hasło')).textInputAction,
         TextInputAction.done,
       );
-      expect(find.byIcon(Icons.warning_amber_rounded), findsNothing);
-      expect(
-        find.widgetWithText(FilledButton, 'Utwórz klucz i pierwszą kopię'),
-        findsOneWidget,
-      );
+      expect(find.byIcon(Icons.warning_rounded), findsNothing);
+      expect(findButton('Utwórz klucz i pierwszą kopię'), findsOneWidget);
     },
   );
 
@@ -181,12 +179,7 @@ void main() {
       expect(tester.widget<TextField>(field('Hasło')).enabled, isFalse);
       expect(
         tester
-            .widget<FilledButton>(
-              find.widgetWithText(
-                FilledButton,
-                'Utwórz klucz i pierwszą kopię',
-              ),
-            )
+            .widget<LipButton>(findButton('Utwórz klucz i pierwszą kopię'))
             .onPressed,
         isNull,
       );
@@ -234,7 +227,7 @@ void main() {
             .evaluate()
             .isNotEmpty,
       );
-      expect(find.byIcon(Icons.warning_amber_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.warning_rounded), findsOneWidget);
       expect(
         tester.widget<TextField>(field('Hasło')).controller!.text,
         _passphrase,
@@ -245,12 +238,7 @@ void main() {
       );
       expect(
         tester
-            .widget<FilledButton>(
-              find.widgetWithText(
-                FilledButton,
-                'Utwórz klucz i pierwszą kopię',
-              ),
-            )
+            .widget<LipButton>(findButton('Utwórz klucz i pierwszą kopię'))
             .onPressed,
         isNotNull,
       );
@@ -276,12 +264,7 @@ void main() {
       expect(find.textContaining('testowy błąd okna'), findsNothing);
       expect(
         tester
-            .widget<FilledButton>(
-              find.widgetWithText(
-                FilledButton,
-                'Utwórz klucz i pierwszą kopię',
-              ),
-            )
+            .widget<LipButton>(findButton('Utwórz klucz i pierwszą kopię'))
             .onPressed,
         isNotNull,
       );
@@ -373,7 +356,7 @@ void main() {
     );
     await tester.tap(find.text('otwórz'));
     await tester.pumpAndSettle();
-    await reveal(tester, find.text('Utwórz klucz i pierwszą kopię'));
+    await reveal(tester, findButton('Utwórz klucz i pierwszą kopię'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });

@@ -3,6 +3,7 @@ import 'dart:ui' show Tristate;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:friendsheet/app/lip_button.dart';
 
 // ISSUE-006: screen helpers shared by the backup's widget tests (the same as in data_state_screen_test.dart).
 
@@ -65,6 +66,16 @@ Future<void> reveal(WidgetTester tester, Finder finder) async {
     await tester.pump(const Duration(seconds: 1));
   }
 }
+
+/// A style D button by its label as written in the code (ISSUE-008, `lib/app/lip_button.dart`): the screen shows the
+/// label in capitals, the screen reader gets it as written. [startsWith] for labels that end in a day.
+Finder findButton(String label, {bool startsWith = false}) =>
+    find.byWidgetPredicate(
+      (w) =>
+          w is LipButton &&
+          (startsWith ? w.label.startsWith(label) : w.label == label),
+      description: 'LipButton "$label"',
+    );
 
 /// Every text on screen, rich texts as plain text.
 List<String> textsOnScreen() => [

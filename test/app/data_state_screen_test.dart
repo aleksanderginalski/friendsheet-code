@@ -9,6 +9,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:friendsheet/app/data_rows.dart';
 import 'package:friendsheet/app/data_state_screen.dart';
+import 'package:friendsheet/app/lip_button.dart';
 import 'package:friendsheet/backup/backup_settings.dart';
 import 'package:friendsheet/data/data_location.dart';
 import 'package:friendsheet/data/data_state.dart';
@@ -19,6 +20,7 @@ import '../support/backup_fakes.dart';
 import '../support/database_helpers.dart';
 import '../support/fake_copy.dart';
 import '../support/fake_documents.dart';
+import '../support/screen_helpers.dart' show findButton;
 
 // ISSUE-005: the "Stan danych" screen (vault 05_DESIGN/stan-danych.md) — every acceptance criterion, its states and the
 // rules for touch, contrast and large text. Made-up copies only.
@@ -167,9 +169,9 @@ void main() {
     WidgetTester tester,
     FakeCopyDocuments documents,
   ) async {
-    await _reveal(tester, find.text('Wczytaj kopię'));
-    await _reveal(tester, find.text('Wczytaj kopię'));
-    await tester.tap(find.text('Wczytaj kopię'));
+    await _reveal(tester, findButton('Wczytaj kopię'));
+    await _reveal(tester, findButton('Wczytaj kopię'));
+    await tester.tap(findButton('Wczytaj kopię'));
     // Offstage too: the result may be built below the screen until the screen scrolls to it.
     bool shown(String text) =>
         find.textContaining(text, skipOffstage: false).evaluate().isNotEmpty;
@@ -426,12 +428,12 @@ void main() {
           openGate: window,
         );
         await open(tester, app(documents: documents));
-        await _reveal(tester, find.text('Wczytaj kopię'));
-        await tester.tap(find.text('Wczytaj kopię'));
+        await _reveal(tester, findButton('Wczytaj kopię'));
+        await tester.tap(findButton('Wczytaj kopię'));
         await _until(tester, () => documents.opened == 1);
-        await tester.tap(find.text('Wczytaj kopię'));
+        await tester.tap(findButton('Wczytaj kopię'));
         await tester.pump();
-        await tester.tap(find.text('Wczytaj kopię'));
+        await tester.tap(findButton('Wczytaj kopię'));
         for (int i = 0; i < 10; i++) {
           await tester.runAsync(
             () => Future<void>.delayed(const Duration(milliseconds: 5)),
@@ -452,7 +454,7 @@ void main() {
         }
         expect(find.textContaining('Nie wczytano'), findsNothing);
         documents.openGate = null;
-        await tester.tap(find.text('Wczytaj kopię'));
+        await tester.tap(findButton('Wczytaj kopię'));
         await _until(tester, () => documents.opened == 2);
       },
     );
@@ -517,8 +519,8 @@ void main() {
       expect(find.textContaining('Kopia wczytana'), findsOneWidget);
 
       documents.content = null;
-      await _reveal(tester, find.text('Wczytaj kopię'));
-      await tester.tap(find.text('Wczytaj kopię'));
+      await _reveal(tester, findButton('Wczytaj kopię'));
+      await tester.tap(findButton('Wczytaj kopię'));
       await _until(tester, () => documents.opened == 2);
       await tester.pump();
       expect(documents.opened, 2);
@@ -564,13 +566,13 @@ void main() {
       expect(find.textContaining('Kopia wczytana'), findsOneWidget);
 
       documents.readGate = gate;
-      await _reveal(tester, find.text('Wczytaj kopię'));
-      await tester.tap(find.text('Wczytaj kopię'));
+      await _reveal(tester, findButton('Wczytaj kopię'));
+      await tester.tap(findButton('Wczytaj kopię'));
       await _until(
         tester,
         () => find.text('Wczytuję kopię…').evaluate().isNotEmpty,
       );
-      expect(find.text('Wczytaj kopię'), findsNothing);
+      expect(findButton('Wczytaj kopię'), findsNothing);
       expect(find.textContaining('Kopia wczytana'), findsNothing);
       final IconButton back = tester.widget(
         find.ancestor(
@@ -626,13 +628,8 @@ void main() {
             .evaluate()
             .isNotEmpty,
       );
-      await _reveal(tester, find.text('Wczytaj kopię'));
-      final FilledButton button = tester.widget(
-        find.ancestor(
-          of: find.text('Wczytaj kopię'),
-          matching: find.byType(FilledButton),
-        ),
-      );
+      await _reveal(tester, findButton('Wczytaj kopię'));
+      final LipButton button = tester.widget(findButton('Wczytaj kopię'));
       expect(button.onPressed, isNull);
     },
   );
@@ -689,7 +686,7 @@ void main() {
           await _reveal(tester, find.textContaining('Uwaga'));
           expect(_valueOf(tester, 'Ostatnia udana kopia'), 'jeszcze nie było');
           final Finder warning = find.ancestor(
-            of: find.byIcon(Icons.warning_amber_rounded),
+            of: find.byIcon(Icons.warning_rounded),
             matching: find.byType(Container),
           );
           final BoxDecoration box =
@@ -738,7 +735,7 @@ void main() {
         '${local.year}-${two(local.month)}-${two(local.day)} ${two(local.hour)}:${two(local.minute)}',
       );
       expect(find.text('3 dni temu'), findsOneWidget);
-      expect(find.byIcon(Icons.warning_amber_rounded), findsNothing);
+      expect(find.byIcon(Icons.warning_rounded), findsNothing);
     });
 
     testWidgets('a backup 12 days old: the warning with the days', (
@@ -761,7 +758,7 @@ void main() {
             .evaluate()
             .isNotEmpty,
       );
-      await _reveal(tester, find.byIcon(Icons.warning_amber_rounded));
+      await _reveal(tester, find.byIcon(Icons.warning_rounded));
       expect(find.textContaining('ostatnia kopia ma 12 dni.'), findsOneWidget);
     });
   });
