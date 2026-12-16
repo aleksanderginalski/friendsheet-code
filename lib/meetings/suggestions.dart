@@ -34,38 +34,7 @@ Future<SuggestionData> readSuggestions(
   required String today,
 }) async {
   final String yearAgo = _daysBefore(today, 365);
-
-  final Map<int, List<String>> nicknames = {};
-  for (final QueryRow r
-      in await db
-          .customSelect(
-            'SELECT person_id, content FROM nicknames ORDER BY person_id, position',
-          )
-          .get()) {
-    nicknames
-        .putIfAbsent(r.read<int>('person_id'), () => [])
-        .add(r.read<String>('content'));
-  }
-
-  final List<PersonOption> people = [
-    for (final QueryRow r
-        in await db
-            .customSelect(
-              'SELECT p.id, p.first_name, p.last_name, '
-              '(SELECT MAX(m.day) FROM meeting_persons mp JOIN meetings m ON m.id = mp.meeting_id '
-              'WHERE mp.person_id = p.id AND m.day <= ?1) AS last_seen '
-              'FROM persons p ORDER BY p.id',
-              variables: [Variable<String>(today)],
-            )
-            .get())
-      PersonOption(
-        id: r.read<int>('id'),
-        firstName: r.read<String>('first_name'),
-        lastName: r.readNullable<String>('last_name'),
-        nicknames: nicknames[r.read<int>('id')] ?? const [],
-        lastSeenDay: r.readNullable<String>('last_seen'),
-      ),
-  ];
+  final List<PersonOption> people = await readPeople(db, today: today);
 
   final List<PairOption> pairs = [
     for (final QueryRow r
@@ -158,6 +127,44 @@ Future<SuggestionData> readSuggestions(
     groups: groups,
     activities: activities,
   );
+}
+
+/// Every person with their nicknames in order and the day of their latest meeting up to [today] — for the suggestions
+/// of "Nowe spotkanie" and the people found on the list of meetings (ISSUE-010).
+Future<List<PersonOption>> readPeople(
+  FriendsheetDatabase db, {
+  required String today,
+}) async {
+  final Map<int, List<String>> nicknames = {};
+  for (final QueryRow r
+      in await db
+          .customSelect(
+            'SELECT person_id, content FROM nicknames ORDER BY person_id, position',
+          )
+          .get()) {
+    nicknames
+        .putIfAbsent(r.read<int>('person_id'), () => [])
+        .add(r.read<String>('content'));
+  }
+  return [
+    for (final QueryRow r
+        in await db
+            .customSelect(
+              'SELECT p.id, p.first_name, p.last_name, '
+              '(SELECT MAX(m.day) FROM meeting_persons mp JOIN meetings m ON m.id = mp.meeting_id '
+              'WHERE mp.person_id = p.id AND m.day <= ?1) AS last_seen '
+              'FROM persons p ORDER BY p.id',
+              variables: [Variable<String>(today)],
+            )
+            .get())
+      PersonOption(
+        id: r.read<int>('id'),
+        firstName: r.read<String>('first_name'),
+        lastName: r.readNullable<String>('last_name'),
+        nicknames: nicknames[r.read<int>('id')] ?? const [],
+        lastSeenDay: r.readNullable<String>('last_seen'),
+      ),
+  ];
 }
 
 String _daysBefore(String day, int days) {

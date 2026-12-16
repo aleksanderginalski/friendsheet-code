@@ -22,6 +22,7 @@ class ChoiceTile extends StatelessWidget {
     this.accent = false,
     this.semanticsLabel,
     this.tapHint,
+    this.selectedIcon = Icons.check_circle_rounded,
   });
 
   final String label;
@@ -42,6 +43,10 @@ class ChoiceTile extends StatelessWidget {
 
   /// What a double tap does, for the screen reader ("usunąć").
   final String? tapHint;
+
+  /// The mark of a chosen tile: ✓, or ✕ on the person filter of the list, where a tap takes the filter off
+  /// (lista-spotkan.md #2).
+  final IconData selectedIcon;
 
   static const double lip = 4;
   static const double radius = 14;
@@ -116,11 +121,7 @@ class ChoiceTile extends StatelessWidget {
                 ],
                 if (selected) ...[
                   const SizedBox(width: 6),
-                  Icon(
-                    Icons.check_circle_rounded,
-                    size: 20,
-                    color: p.selectedBorder,
-                  ),
+                  Icon(selectedIcon, size: 20, color: p.selectedBorder),
                 ],
               ],
             ),

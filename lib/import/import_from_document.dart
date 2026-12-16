@@ -15,6 +15,7 @@ import 'package:flutter/services.dart';
 import '../backup/background.dart';
 import '../data/database.dart';
 import 'copy_documents.dart';
+import 'import_record.dart';
 import 'importer.dart';
 
 /// The largest file the import reads: it holds the whole file in memory. The real copy has 1,3 MB.
@@ -75,6 +76,7 @@ Future<DocumentImport> importFromDocument(
   CopyDocuments documents,
   Directory cacheDir, {
   required DataLock lock,
+  ImportMemory? memory,
   void Function()? onPicked,
   Future<void> Function()? onImported,
 }) async {
@@ -83,7 +85,13 @@ Future<DocumentImport> importFromDocument(
   }
   final DocumentImport result;
   try {
-    result = await _importLocked(db, documents, cacheDir, onPicked: onPicked);
+    result = await _importLocked(
+      db,
+      documents,
+      cacheDir,
+      memory: memory,
+      onPicked: onPicked,
+    );
   } finally {
     await lock.release();
   }
@@ -97,6 +105,7 @@ Future<DocumentImport> _importLocked(
   FriendsheetDatabase db,
   CopyDocuments documents,
   Directory cacheDir, {
+  ImportMemory? memory,
   void Function()? onPicked,
 }) async {
   final File cache = File('${cacheDir.path}/$importCacheFileName');
@@ -131,7 +140,7 @@ Future<DocumentImport> _importLocked(
     }
     final ImportReport report;
     try {
-      report = await importCopyFile(db, cache);
+      report = await importCopyFile(db, cache, memory: memory);
     } catch (e) {
       return ImportFailed(
         e.runtimeType.toString(),

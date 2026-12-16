@@ -14,6 +14,7 @@ import 'package:friendsheet/backup/backup_settings.dart';
 import 'package:friendsheet/data/data_location.dart';
 import 'package:friendsheet/data/data_state.dart';
 import 'package:friendsheet/data/database.dart';
+import 'package:friendsheet/import/import_record.dart';
 import 'package:friendsheet/import/importer.dart';
 
 import '../support/backup_fakes.dart';
@@ -394,7 +395,8 @@ void main() {
         );
         expect(
           find.text(
-            '• w aplikacji są wpisy, których nie ma w żadnej kopii — import by je skasował — 2 razy',
+            // D5 = a (ISSUE-010): the number in the sentence.
+            '• ${madeHereMessage(2)}',
           ),
           findsOneWidget,
         );
@@ -487,7 +489,9 @@ void main() {
       (tester) async {
         _phone(tester);
         await tester.runAsync(() async {
-          await importCopy(db, fakeCopy());
+          // With the record of the import, as the screen writes it (ISSUE-010, D4 = a) — without it the guard refuses
+          // before the write this test breaks.
+          await importCopy(db, fakeCopy(), memory: FileImportMemory(location));
           await db.customStatement(
             'CREATE TRIGGER testowy_blad BEFORE INSERT ON notes '
             "BEGIN SELECT RAISE(ABORT, 'Testowy błąd zapisu'); END",

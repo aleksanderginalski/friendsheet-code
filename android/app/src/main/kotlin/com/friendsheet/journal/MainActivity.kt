@@ -18,6 +18,8 @@ class MainActivity : FlutterActivity() {
         // The backup's "save as" windows and writes, and the data lock with the background backup (ISSUE-006).
         backupDocuments = BackupDocuments(applicationContext, messenger, startForResult)
         background = BackgroundChannel(applicationContext, messenger)
+        // "Czas na działanie" for the bar with "Cofnij" (ISSUE-010).
+        AccessibilityTime(applicationContext, messenger)
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {

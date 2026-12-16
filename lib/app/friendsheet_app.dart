@@ -11,6 +11,7 @@ import '../data/data_location.dart';
 import '../data/database.dart';
 import '../import/copy_documents.dart';
 import 'data_state_screen.dart';
+import 'meeting_screen.dart';
 import 'new_meeting_screen.dart';
 import 'restore_notice.dart';
 import 'restore_screen.dart';
@@ -121,6 +122,12 @@ class _FriendsheetAppState extends State<FriendsheetApp> {
       database: _database,
       backup: _backup,
       newMeetingScreen: (_) => NewMeetingScreen(database: _database),
+      meetingScreen: (id) => MeetingScreen(
+        database: _database,
+        meetingId: id,
+        editScreen: (details) =>
+            NewMeetingScreen(database: _database, editing: details),
+      ),
       dataStateScreen: (_) => dataState(),
       restoreScreen: restore == null || widget.reopen == null
           ? null

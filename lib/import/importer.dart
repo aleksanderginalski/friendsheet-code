@@ -15,9 +15,11 @@ import 'dart:io';
 
 import 'package:drift/drift.dart';
 
+import '../app/polish.dart';
 import '../data/database.dart';
 import 'compare.dart';
 import 'firebase_copy.dart';
+import 'import_record.dart';
 import 'polish_day.dart';
 
 /// What an import did: the numbers in the file and in the database, or why nothing changed.
@@ -67,6 +69,7 @@ Future<ImportReport> importCopyFile(
   FriendsheetDatabase db,
   File file, {
   void Function(String step)? onStep,
+  ImportMemory? memory,
 }) async {
   final Object? json;
   try {
@@ -76,19 +79,23 @@ Future<ImportReport> importCopyFile(
   } on FormatException {
     return _refused(db, 'plik: to nie jest JSON');
   }
-  return importCopy(db, json, onStep: onStep);
+  return importCopy(db, json, onStep: onStep, memory: memory);
 }
 
 /// Imports the decoded JSON of a copy into [db], replacing what an earlier import wrote.
 ///
 /// Refuses — and changes nothing — when the copy has a problem ([readFirebaseCopy]), when the database holds anything
-/// made in this app (it could not come back from the file), or when the written data differs from the copy in any
-/// field or number. [onStep] is for tests: it is called inside the transaction after `deleted`, `written` and
-/// `compared`, and an exception thrown there interrupts the import like a crash would.
+/// made in this app (it could not come back from the file), when the data changed since the last import ([memory] —
+/// ISSUE-010, D4 = a: a correction or a deletion here would be undone), or when the written data differs from the copy
+/// in any field or number. After a committed import [memory] remembers the new fingerprint. Without [memory] (the PC
+/// tool's database in memory, tests of other things) there is no record to compare. [onStep] is for tests: it is
+/// called inside the transaction after `deleted`, `written` and `compared`, and an exception thrown there interrupts
+/// the import like a crash would.
 Future<ImportReport> importCopy(
   FriendsheetDatabase db,
   Object? json, {
   void Function(String step)? onStep,
+  ImportMemory? memory,
 }) async {
   final CopyReading reading = readFirebaseCopy(json);
   final FirebaseCopy? copy = reading.copy;
@@ -104,15 +111,22 @@ Future<ImportReport> importCopy(
   final int madeHere = await recordsMadeInThisApp(db);
   if (madeHere > 0) {
     return ImportReport(
-      problems: [
-        ImportProblem(
-          'w aplikacji są wpisy, których nie ma w żadnej kopii — import by je skasował',
-          madeHere,
-        ),
-      ],
+      problems: [ImportProblem(madeHereMessage(madeHere), 1)],
       inFile: inFile,
       inDatabase: await countsInDatabase(db),
     );
+  }
+  // D4 = a (ISSUE-010): anything changed here since the last import — a correction, a deletion — stops it. An empty
+  // database has nothing to lose; a database without a record (or with an unreadable one) cannot be vouched for.
+  if (memory != null && !await _isEmpty(db)) {
+    final String? last = await memory.lastFingerprint();
+    if (last == null || last != await memory.fingerprintOf(db)) {
+      return ImportReport(
+        problems: const [ImportProblem(changedHereMessage, 1)],
+        inFile: inFile,
+        inDatabase: await countsInDatabase(db),
+      );
+    }
   }
 
   try {
@@ -138,12 +152,39 @@ Future<ImportReport> importCopy(
       inDatabase: await countsInDatabase(db),
     );
   }
+  if (memory != null) {
+    try {
+      await memory.remember(await memory.fingerprintOf(db));
+    } on Object {
+      // Not remembered: the next import refuses — the safe side; the way out is the restore of the state before.
+    }
+  }
   return ImportReport(
     problems: const [],
     inFile: inFile,
     inDatabase: await countsInDatabase(db),
   );
 }
+
+/// The refusal when records made in this app exist (D5 = a, ISSUE-010: the number in the sentence, hard spaces).
+String madeHereMessage(int n) => n == 1
+    ? 'w\u00a0aplikacji jest 1\u00a0wpis, którego nie ma w\u00a0żadnej kopii — import by go skasował'
+    : 'w\u00a0aplikacji ${plural(n, 'jest', 'są', 'jest')} $n\u00a0${plural(n, 'wpis', 'wpisy', 'wpisów')}, '
+          'których nie ma w\u00a0żadnej kopii — import by je skasował';
+
+/// The refusal when the data changed since the last import (D4 = a, ISSUE-010).
+const String changedHereMessage =
+    'w\u00a0aplikacji są zmiany, których nie ma w\u00a0żadnej kopii — import by je cofnął';
+
+/// Whether nothing is in the journal — nothing an import could undo.
+Future<bool> _isEmpty(GeneratedDatabase db) async =>
+    await _count(
+      db,
+      'SELECT (SELECT COUNT(*) FROM meetings) + (SELECT COUNT(*) FROM persons) + '
+      '(SELECT COUNT(*) FROM activities) + (SELECT COUNT(*) FROM friend_groups) + '
+      '(SELECT COUNT(*) FROM topics) + (SELECT COUNT(*) FROM media)',
+    ) ==
+    0;
 
 /// Records that no copy holds: made in this app (no `legacy_id`) or photos. None can exist before ISSUE-009 and
 /// ISSUE-017; until a task decides what a new import does with them, the import refuses rather than delete them.

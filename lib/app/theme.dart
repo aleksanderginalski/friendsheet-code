@@ -199,6 +199,16 @@ abstract final class FriendsheetTheme {
       surfaceTint: Colors.transparent,
       outline: p.outline,
       outlineVariant: p.divider,
+      // The message bar ("Cofnij" after a deletion, ISSUE-010; style.md v1.7): the text colour as the bar, the background
+      // as its words, and the action — no new values. Light: the "Zapisane!" text of the dark mode. Dark: the lip of the
+      // light mode, not its "Zapisane!" text — that one fell to 4.39:1 under SnackBarAction's own press overlay (its
+      // colour at 10 % plus the splash; theme_test, qa of ISSUE-010). Unset, Material 3 would paint the bar in its own
+      // colours, outside style D.
+      inverseSurface: p.text,
+      onInverseSurface: p.background,
+      inversePrimary: brightness == Brightness.light
+          ? FriendsheetPalette.dark.onSavedPanel
+          : FriendsheetPalette.light.primaryLip,
     );
     final ThemeData base = ThemeData(
       brightness: brightness,
@@ -263,6 +273,23 @@ abstract final class FriendsheetTheme {
         titleTextStyle: text.titleLarge?.copyWith(color: p.text),
       ),
       dividerTheme: DividerThemeData(color: p.divider, thickness: 1),
+      // The message bar (style.md → pasek komunikatu): floating, the panel's radius, words in the body weight 600, the
+      // action as every text button (15 sp, weight 700), ordinary case (capitals only on the lip button).
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        // Depth only from the lip (style.md → Spacing and shapes): no blurred shadow — Material 3 gives 6 (przegląd `ui`).
+        elevation: 0,
+        backgroundColor: colors.inverseSurface,
+        actionTextColor: colors.inversePrimary,
+        contentTextStyle: text.bodyMedium?.copyWith(
+          color: colors.onInverseSurface,
+          fontWeight: FontWeight.w600,
+        ),
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(Radius.circular(16)),
+        ),
+        insetPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      ),
       // "Inny dzień…" (ISSUE-009): the chosen day and year are a choice — blue, with the chosen frame — not Material's
       // green accent (ui review 2026-12-16; style.md: blue is choice, green is action).
       datePickerTheme: DatePickerThemeData(

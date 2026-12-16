@@ -484,7 +484,9 @@ void main() {
       final String before = await fingerprintOf(db);
       final ImportReport report = await importCopy(db, fakeCopy());
       expect(report.imported, isFalse);
-      expect(report.problems.single.message, contains('import by je skasował'));
+      // D5 = a (ISSUE-010): the number in the sentence, not "— N razy".
+      expect(report.problems.single.message, madeHereMessage(1));
+      expect(report.problems.single.message, contains('import by go skasował'));
       expect(report.problems.single.count, 1);
       expect(await fingerprintOf(db), before);
     });

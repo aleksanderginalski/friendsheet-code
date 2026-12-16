@@ -185,13 +185,14 @@ void main() {
   });
 
   testWidgets(
-    'condition 7 (D4 = refusal): the reminder to keep writing in the first version',
+    'condition 7 (D4 = refusal; ISSUE-010 D4 = a): the reminder to keep writing and correcting in the first version',
     (tester) async {
       await open(tester);
       expect(
         textsOnScreen(),
         contains(
-          'Do przejścia wpisuj spotkania w starej aplikacji. Spotkanie dodane tutaj zatrzyma następne wczytanie kopii.',
+          'Do przejścia wpisuj i\u00a0poprawiaj spotkania w\u00a0starej aplikacji. Zmiana zrobiona tutaj zatrzyma następne '
+          'wczytanie kopii.',
         ),
       );
     },

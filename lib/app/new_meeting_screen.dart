@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../data/database.dart';
+import '../meetings/meeting_details.dart';
 import '../meetings/meeting_rules.dart';
 import '../meetings/meeting_writer.dart';
 import '../meetings/search.dart';
@@ -21,6 +22,10 @@ import 'warning_box.dart';
 /// opens into its people, and the author taps who was there or "Wszyscy" (stop #1: G3). One transaction writes the
 /// meeting together with any person or activity typed here (meeting_writer.dart). Returns true to the start screen when
 /// a meeting was saved.
+///
+/// With [editing] it is "Popraw spotkanie" (ISSUE-010; nowe-spotkanie.md → Edit mode, E1–E11): the same screen filled
+/// with a stored meeting, without the note (ISSUE-011) and without the "Zapisane!" panel; "Zapisz zmiany" works once
+/// something changed, and writes only that ([updateMeeting]). Returns true when changes were saved.
 class NewMeetingScreen extends StatefulWidget {
   const NewMeetingScreen({
     super.key,
@@ -28,9 +33,13 @@ class NewMeetingScreen extends StatefulWidget {
     this.clock = DateTime.now,
     this.suggestions,
     this.savedPanelFor = const Duration(seconds: 4),
+    this.editing,
   });
 
   final FriendsheetDatabase database;
+
+  /// The meeting to correct; null — a new meeting.
+  final MeetingDetails? editing;
   final DateTime Function() clock;
 
   /// Where the suggestions come from; by default [readSuggestions] on [database] (tests may give their own).
@@ -90,6 +99,32 @@ class _NewMeetingScreenState extends State<NewMeetingScreen> {
   @override
   void initState() {
     super.initState();
+    final MeetingDetails? stored = widget.editing;
+    if (stored != null) {
+      // E2–E7: the stored meeting, the activities as shown (a parent stored with its child comes back with it).
+      _people.addAll(stored.people);
+      _activities.addAll([
+        for (final StoredActivity activity in stored.shownActivities)
+          ActivityOption(
+            id: activity.id,
+            name: activity.name,
+            parentId: activity.parentId,
+            parentName: activity.parentName,
+          ),
+      ]);
+      _weight = stored.weight;
+      _name.text = stored.name;
+      final List<int> d = stored.day.split('-').map(int.parse).toList();
+      final DateTime day = DateTime(d[0], d[1], d[2]);
+      if (day == _today) {
+        _day = _Day.today;
+      } else if (day == DateTime(_today.year, _today.month, _today.day - 1)) {
+        _day = _Day.yesterday;
+      } else {
+        _day = _Day.other;
+        _otherDay = day;
+      }
+    }
     _nameFocus.addListener(_nameFocusChanged);
     final Future<SuggestionData> Function() load =
         widget.suggestions ??
@@ -139,19 +174,55 @@ class _NewMeetingScreenState extends State<NewMeetingScreen> {
     for (final ActivityOption activity in _activities) activity.id,
   };
 
-  List<String> get _missing => [
-    if (_people.isEmpty) 'kto',
-    if (_activities.isEmpty) 'co',
-    if (_name.text.trim().isEmpty) 'nazwa',
-  ];
+  bool get _isEdit => widget.editing != null;
 
-  bool get _dirty =>
-      _people.isNotEmpty ||
-      _activities.isNotEmpty ||
-      _name.text.isNotEmpty ||
-      _note.text.isNotEmpty ||
-      _day != _Day.today ||
-      _weight != meetingDefaultWeight;
+  /// In the edit mode people and activities are missing only when the meeting had them (E-b).
+  List<String> get _missing {
+    final MeetingDetails? stored = widget.editing;
+    return [
+      if (_people.isEmpty && (stored == null || stored.people.isNotEmpty))
+        'kto',
+      if (_activities.isEmpty &&
+          (stored == null || stored.shownActivities.isNotEmpty))
+        'co',
+      if (_name.text.trim().isEmpty) 'nazwa',
+    ];
+  }
+
+  /// The edit mode: something differs from the stored meeting (E8, E-c).
+  bool get _changed {
+    final MeetingDetails? stored = widget.editing;
+    if (stored == null) return true;
+    // Untrimmed: a stored name with spaces at its ends is not a change (meeting_writer.dart → updateMeeting).
+    return _name.text != stored.name ||
+        calendarDay(_chosenDay) != stored.day ||
+        _weight != stored.weight ||
+        !_sameIds(
+          [for (final p in _people) p.id],
+          [for (final p in stored.people) p.id],
+        ) ||
+        !_sameIds(
+          [for (final activity in _activities) activity.id],
+          [for (final activity in stored.shownActivities) activity.id],
+        );
+  }
+
+  static bool _sameIds(List<int> a, List<int> b) {
+    if (a.length != b.length) return false;
+    for (int i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
+  bool get _dirty => _isEdit
+      ? _changed
+      : _people.isNotEmpty ||
+            _activities.isNotEmpty ||
+            _name.text.isNotEmpty ||
+            _note.text.isNotEmpty ||
+            _day != _Day.today ||
+            _weight != meetingDefaultWeight;
 
   void _nameFocusChanged() {
     if (_nameFocus.hasFocus) {
@@ -334,6 +405,11 @@ class _NewMeetingScreenState extends State<NewMeetingScreen> {
       _saving = true;
       _saveError = null;
     });
+    final MeetingDetails? stored = widget.editing;
+    if (stored != null) {
+      await _saveChanges(stored);
+      return;
+    }
     final MeetingDraft draft = MeetingDraft(
       day: calendarDay(_chosenDay),
       name: _name.text,
@@ -388,6 +464,52 @@ class _NewMeetingScreenState extends State<NewMeetingScreen> {
     _leaveTimer = Timer(widget.savedPanelFor, _leave);
   }
 
+  /// E10: the changes, then back to the meeting's screen — no "Zapisane!" panel (spotkanie.md P-c).
+  Future<void> _saveChanges(MeetingDetails stored) async {
+    try {
+      await updateMeeting(
+        widget.database,
+        stored.id,
+        MeetingEdit(
+          day: calendarDay(_chosenDay),
+          name: _name.text,
+          weight: _weight,
+          people: [
+            for (final p in _people)
+              p.isNew ? _newPeople[p.id]! : ExistingPerson(p.id),
+          ],
+          activities: [
+            for (final ActivityOption activity in _activities)
+              activity.isNew
+                  ? NewActivity(activity.name)
+                  : ExistingActivity(activity.id),
+          ],
+        ),
+        now: widget.clock(),
+      );
+    } on MeetingDraftRejected catch (e) {
+      // The problems name no person and quote no text (meeting_writer.dart) — safe to show.
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _saveError = 'nie zapisano zmian (${e.problems.first}).';
+        });
+      }
+      return;
+    } on Object {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _saveError = 'nie zapisano zmian. Spróbuj jeszcze raz.';
+        });
+      }
+      return;
+    }
+    if (!mounted) return;
+    _leaving = true;
+    Navigator.of(context).pop(true);
+  }
+
   String _dayWords() => switch (_day) {
     _Day.today => 'dziś',
     _Day.yesterday => 'wczoraj',
@@ -405,12 +527,17 @@ class _NewMeetingScreenState extends State<NewMeetingScreen> {
     final bool? drop = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Odrzucić spotkanie?'),
-        content: const Text('To, co wpisane, nie zostanie zapisane.'),
+        // E11 in the edit mode.
+        title: Text(_isEdit ? 'Odrzucić zmiany?' : 'Odrzucić spotkanie?'),
+        content: Text(
+          _isEdit
+              ? 'Zmiany nie zostaną zapisane.'
+              : 'To, co wpisane, nie zostanie zapisane.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Wpisuj dalej'),
+            child: Text(_isEdit ? 'Poprawiaj dalej' : 'Wpisuj dalej'),
           ),
           TextButton(
             onPressed: () => Navigator.of(context).pop(true),
@@ -441,7 +568,7 @@ class _NewMeetingScreenState extends State<NewMeetingScreen> {
           scopesRoute: true,
           namesRoute: true,
           explicitChildNodes: true,
-          label: 'Nowe spotkanie',
+          label: _isEdit ? 'Popraw spotkanie' : 'Nowe spotkanie',
           child: Stack(
             children: [
               SafeArea(
@@ -455,15 +582,22 @@ class _NewMeetingScreenState extends State<NewMeetingScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            _title(context),
+                            if (!_isEdit) _title(context),
                             _header(context, 'Kiedy'),
                             _days(),
                             _whoSection(context, p),
                             _whatSection(context, p),
                             _header(context, 'Nazwa'),
                             _nameField(),
-                            _header(context, 'Notatka', aside: 'można później'),
-                            _noteField(),
+                            // E6: notes are corrected on the meeting's screen (ISSUE-011).
+                            if (!_isEdit) ...[
+                              _header(
+                                context,
+                                'Notatka',
+                                aside: 'można później',
+                              ),
+                              _noteField(),
+                            ],
                             _moreSection(context, p),
                             // Room to bring a header to the top while choosing, even near the end of the screen.
                             if (typingChoices)
@@ -487,8 +621,33 @@ class _NewMeetingScreenState extends State<NewMeetingScreen> {
     );
   }
 
-  /// #1: ✕ and the progress bar "kto · co · nazwa" (decoration — #12a carries the words).
+  /// #1: ✕ and the progress bar "kto · co · nazwa" (decoration — #12a carries the words). E1 in the edit mode: ✕ and
+  /// the title "Popraw spotkanie".
   Widget _topBar(FriendsheetPalette p) {
+    if (_isEdit) {
+      return Padding(
+        padding: const EdgeInsets.only(right: 16),
+        child: Row(
+          children: [
+            IconButton(
+              icon: const Icon(Icons.close_rounded),
+              tooltip: 'Zamknij',
+              onPressed: () => unawaited(Navigator.of(context).maybePop()),
+            ),
+            const SizedBox(width: 4),
+            Expanded(
+              child: Semantics(
+                header: true,
+                child: Text(
+                  'Popraw spotkanie',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     final double done = (3 - _missing.length) / 3;
     final bool still = MediaQuery.disableAnimationsOf(context);
     return Padding(
@@ -1140,9 +1299,14 @@ class _NewMeetingScreenState extends State<NewMeetingScreen> {
   /// #12a and #12b.
   Widget _saveBar(BuildContext context, FriendsheetPalette p) {
     final List<String> missing = _missing;
-    final String? why = missing.isEmpty
+    // E8: in the edit mode "Bez zmian." until something changed.
+    final bool changed = _changed;
+    final String? why = !changed
+        ? 'Bez zmian.'
+        : missing.isEmpty
         ? null
         : 'Brakuje: ${missing.join(', ')}';
+    final String label = _isEdit ? 'Zapisz zmiany' : 'Zapisz spotkanie';
     return DecoratedBox(
       decoration: BoxDecoration(
         color: p.background,
@@ -1173,9 +1337,9 @@ class _NewMeetingScreenState extends State<NewMeetingScreen> {
                 ),
               ),
             LipButton.filled(
-              label: 'Zapisz spotkanie',
-              semanticsLabel: why == null ? null : 'Zapisz spotkanie. $why',
-              onPressed: missing.isEmpty && !_saving && !_saved
+              label: label,
+              semanticsLabel: why == null ? null : '$label. $why',
+              onPressed: changed && missing.isEmpty && !_saving && !_saved
                   ? () => unawaited(_save())
                   : null,
             ),

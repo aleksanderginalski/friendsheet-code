@@ -5,8 +5,12 @@ import 'package:flutter/material.dart';
 import '../backup/backup_service.dart';
 import '../backup/backup_settings.dart';
 import '../data/database.dart';
+import '../meetings/meeting_list.dart';
+import '../meetings/meeting_rules.dart';
 import 'backup_warning.dart';
 import 'lip_button.dart';
+import 'meeting_list_view.dart';
+import 'meeting_screen.dart';
 import 'polish.dart';
 import 'warning_box.dart';
 
@@ -15,7 +19,8 @@ import 'warning_box.dart';
 /// reminder to keep writing in the first version until the switch (ISSUE-023 removes it with "Wczytaj kopię"), and
 /// "Nowe spotkanie" within the thumb's reach. The ⋮ menu keeps the rarely used screens — "Stan danych" (ISSUE-005, D1 =
 /// A; Material 3: the top app bar's menu holds secondary actions) and "Odtwórz z kopii" (ISSUE-007, odtworzenie.md O2).
-/// The list of meetings is ISSUE-010.
+/// Below it the list of meetings with its search (ISSUE-010, D1 = E2 — meeting_list_view.dart): the start's header
+/// scrolls away, the search field stays pinned.
 class StartScreen extends StatefulWidget {
   const StartScreen({
     super.key,
@@ -24,6 +29,7 @@ class StartScreen extends StatefulWidget {
     this.database,
     this.backup,
     this.newMeetingScreen,
+    this.meetingScreen,
     this.clock = DateTime.now,
   });
 
@@ -42,15 +48,18 @@ class StartScreen extends StatefulWidget {
   /// Builds "Nowe spotkanie"; it returns true when a meeting was saved. Without it there is no button.
   final WidgetBuilder? newMeetingScreen;
 
+  /// Builds a meeting's screen for the list (ISSUE-010); without it a row opens nothing.
+  final Widget Function(int meetingId)? meetingScreen;
+
   final DateTime Function() clock;
 
   @override
   State<StartScreen> createState() => _StartScreenState();
 }
 
-/// What the start screen read: the count (null = could not be read) and the backup settings.
+/// What the start screen read: the list of meetings (null = could not be read) and the backup settings.
 typedef _StartState = ({
-  int? meetings,
+  MeetingListData? list,
   BackupSettings? backup,
   bool countFailed,
 });
@@ -60,6 +69,9 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
 
   /// The last state read, shown while the next read runs — nothing below jumps.
   _StartState? _known;
+
+  /// The search field has focus: "Nowe spotkanie" gives the keyboard its room (lista-spotkan.md #8).
+  bool _searching = false;
 
   @override
   void initState() {
@@ -88,15 +100,12 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
   }
 
   Future<_StartState> _read() async {
-    int? meetings;
+    MeetingListData? list;
     bool countFailed = false;
     final FriendsheetDatabase? db = widget.database;
     if (db != null) {
       try {
-        meetings = await db
-            .customSelect('SELECT COUNT(*) AS n FROM meetings')
-            .map((r) => r.read<int>('n'))
-            .getSingle();
+        list = await readMeetingList(db, today: calendarDay(widget.clock()));
       } on Object {
         countFailed = true;
       }
@@ -109,7 +118,7 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
       backup = null;
     }
     final _StartState read = (
-      meetings: meetings,
+      list: list,
       backup: backup,
       countFailed: countFailed,
     );
@@ -163,62 +172,93 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
                 future: _state,
                 builder: (context, snapshot) {
                   final _StartState? s = snapshot.data ?? _known;
-                  return ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                    children: [
-                      Semantics(
-                        header: true,
-                        child: Text(
-                          'Friendsheet',
-                          style: theme.textTheme.headlineMedium?.copyWith(
-                            color: colors.onSurface,
-                          ),
+                  final FriendsheetDatabase? db = widget.database;
+                  final Widget Function(int)? meeting = widget.meetingScreen;
+                  final List<Widget> header = [
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        'Friendsheet',
+                        style: theme.textTheme.headlineMedium?.copyWith(
+                          color: colors.onSurface,
                         ),
                       ),
-                      if (s != null) ..._summary(context, s),
-                    ],
+                    ),
+                    if (s != null) ..._summary(context, s),
+                    _reminder(context),
+                  ];
+                  if (db == null) {
+                    return ListView(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                      children: header,
+                    );
+                  }
+                  return MeetingList(
+                    database: db,
+                    data: s?.list,
+                    header: header,
+                    onChanged: _reload,
+                    onSearchFocus: (focused) =>
+                        setState(() => _searching = focused),
+                    openMeeting: (id) async => meeting == null
+                        ? null
+                        : await Navigator.of(context).push<MeetingScreenResult>(
+                            MaterialPageRoute(builder: (_) => meeting(id)),
+                          ),
                   );
                 },
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.only(top: 1),
-                    child: Icon(
-                      Icons.info_rounded,
-                      size: 18,
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Do przejścia wpisuj spotkania w starej aplikacji. Spotkanie dodane tutaj zatrzyma następne '
-                      'wczytanie kopii.',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (newMeeting != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+          ],
+        ),
+      ),
+      // In the bottom bar, not the body: the floating bar with "Cofnij" stands above it, not over it (lista-spotkan.md
+      // #9; found at step 0 of ISSUE-010).
+      bottomNavigationBar: newMeeting == null || _searching
+          ? null
+          : SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                 child: LipButton.filled(
                   label: 'Nowe spotkanie',
                   icon: Icons.add_rounded,
                   onPressed: () => unawaited(_open(newMeeting)),
                 ),
               ),
-          ],
-        ),
+            ),
+    );
+  }
+
+  /// #S5: until the switch the first version is where meetings are written and corrected (D4 = a — a change here stops
+  /// the next import). Gone with "Wczytaj kopię" in ISSUE-023.
+  Widget _reminder(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme colors = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 1),
+            child: Icon(
+              Icons.info_rounded,
+              size: 18,
+              color: colors.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'Do przejścia wpisuj i\u00a0poprawiaj spotkania w\u00a0starej aplikacji. Zmiana zrobiona tutaj zatrzyma '
+              'następne wczytanie kopii.',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -226,7 +266,7 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
   List<Widget> _summary(BuildContext context, _StartState s) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme colors = theme.colorScheme;
-    final int? n = s.meetings;
+    final int? n = s.list?.meetings.length;
     final List<String> warning = widget.backup == null
         ? const []
         : backupWarningSentences(s.backup, widget.clock());

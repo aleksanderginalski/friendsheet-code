@@ -1,0 +1,377 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../data/database.dart';
+import '../meetings/deletion.dart';
+import '../meetings/meeting_details.dart';
+import '../meetings/meeting_rules.dart';
+import '../meetings/search.dart';
+import 'choice_tile.dart';
+import 'polish.dart';
+import 'theme.dart';
+import 'undo_bar.dart';
+
+/// What the meeting's screen hands back to the list.
+sealed class MeetingScreenResult {
+  const MeetingScreenResult();
+}
+
+/// The meeting was deleted; the list shows the bar with "Cofnij" (spotkanie.md #P8).
+class MeetingDeleted extends MeetingScreenResult {
+  const MeetingDeleted(this.snapshot);
+
+  final MeetingSnapshot snapshot;
+}
+
+/// A person was tapped: the list shows their meetings (spotkanie.md P-d — the person's own screen is ISSUE-012).
+class ShowPersonMeetings extends MeetingScreenResult {
+  const ShowPersonMeetings(this.personId);
+
+  final int personId;
+}
+
+/// One meeting (ISSUE-010; vault 05_DESIGN/spotkanie.md — the element numbers in comments are its #): the name, the day
+/// with its weekday and distance in time, who was there, what was done and the notes to read. "Popraw" opens "Nowe
+/// spotkanie" in its edit mode; ⋮ → "Usuń spotkanie" asks first (D3 = U1), deletes and goes back to the list, where the
+/// bar offers "Cofnij".
+class MeetingScreen extends StatefulWidget {
+  const MeetingScreen({
+    super.key,
+    required this.database,
+    required this.meetingId,
+    required this.editScreen,
+    this.clock = DateTime.now,
+  });
+
+  final FriendsheetDatabase database;
+  final int meetingId;
+
+  /// Builds "Popraw spotkanie" for the meeting; it returns true when changes were saved.
+  final Widget Function(MeetingDetails details) editScreen;
+
+  final DateTime Function() clock;
+
+  @override
+  State<MeetingScreen> createState() => _MeetingScreenState();
+}
+
+class _MeetingScreenState extends State<MeetingScreen> {
+  late Future<MeetingDetails?> _details = _read();
+  MeetingDetails? _known;
+  bool _deleting = false;
+
+  Future<MeetingDetails?> _read() async {
+    final MeetingDetails? d = await readMeeting(
+      widget.database,
+      widget.meetingId,
+    );
+    if (d == null) {
+      // Gone meanwhile (spotkanie.md → States, błąd): back to the list.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) Navigator.of(context).pop();
+      });
+    }
+    _known = d;
+    return d;
+  }
+
+  Future<void> _edit(MeetingDetails details) async {
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    final bool? saved = await Navigator.of(
+      context,
+    ).push<bool>(MaterialPageRoute(builder: (_) => widget.editScreen(details)));
+    if (!mounted || saved != true) return;
+    setState(() {
+      _details = _read();
+    });
+    unawaited(showInfoBar(messenger, 'Zapisano zmiany.'));
+  }
+
+  Future<void> _delete(MeetingDetails details) async {
+    final int n = details.notes.length;
+    final String withNotes = n == 0
+        ? ''
+        : n == 1
+        ? ' razem z notatką'
+        : ' razem z $n notatkami';
+    final bool? sure = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Usunąć spotkanie?'),
+        content: Text(
+          '„${details.name.trim()}” (${details.day}) zniknie$withNotes. Osoby i aktywności zostają w dzienniku.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Zostaw'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Usuń'),
+          ),
+        ],
+      ),
+    );
+    if (sure != true || !mounted || _deleting) return;
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    setState(() => _deleting = true);
+    try {
+      final MeetingSnapshot taken = await deleteMeeting(
+        widget.database,
+        details.id,
+      );
+      if (mounted) Navigator.of(context).pop(MeetingDeleted(taken));
+    } on MeetingNotFound {
+      if (mounted) Navigator.of(context).pop();
+    } on Object {
+      if (!mounted) return;
+      setState(() => _deleting = false);
+      unawaited(
+        showInfoBar(messenger, 'Nie usunięto spotkania. Spróbuj jeszcze raz.'),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<MeetingDetails?>(
+      future: _details,
+      builder: (context, snapshot) {
+        final MeetingDetails? d = snapshot.data ?? _known;
+        return Scaffold(
+          // #P1: back, "Popraw", ⋮ → "Usuń spotkanie".
+          appBar: AppBar(
+            actions: d == null
+                ? null
+                : [
+                    TextButton.icon(
+                      onPressed: _deleting ? null : () => unawaited(_edit(d)),
+                      icon: const Icon(Icons.edit_rounded, size: 20),
+                      label: const Text('Popraw'),
+                    ),
+                    PopupMenuButton<int>(
+                      tooltip: 'Więcej',
+                      enabled: !_deleting,
+                      onSelected: (_) => unawaited(_delete(d)),
+                      itemBuilder: (context) => [
+                        const PopupMenuItem(
+                          value: 0,
+                          child: Row(
+                            children: [
+                              Icon(Icons.delete_rounded),
+                              SizedBox(width: 12),
+                              Text('Usuń spotkanie'),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+          ),
+          body: snapshot.hasError
+              ? Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Text(
+                    'Nie udało się odczytać spotkania.',
+                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                )
+              : d == null
+              ? const SizedBox.shrink()
+              : _body(context, d),
+        );
+      },
+    );
+  }
+
+  Widget _body(BuildContext context, MeetingDetails d) {
+    final ThemeData theme = Theme.of(context);
+    final FriendsheetPalette p = FriendsheetPalette.of(context);
+    final String today = calendarDay(widget.clock());
+    final TextStyle? muted = theme.textTheme.bodyMedium?.copyWith(
+      color: p.textMuted,
+      fontWeight: FontWeight.w600,
+    );
+    final List<StoredActivity> activities = d.shownActivities;
+    return SafeArea(
+      top: false,
+      child: ListView(
+        padding: const EdgeInsets.only(bottom: 24),
+        children: [
+          // #P2
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+            child: Semantics(
+              header: true,
+              child: Text(
+                // Without the spaces at its ends the first version kept; stored as it is (przegląd `ui`).
+                d.name.trim(),
+                style: theme.textTheme.headlineSmall?.copyWith(color: p.text),
+              ),
+            ),
+          ),
+          // #P3
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Text(
+              '${d.day} · ${weekday(d.day)} · ${distanceInTime(d.day, today)} · waga ${d.weight}',
+              style: muted,
+            ),
+          ),
+          // #P4
+          _section(context, 'Kto'),
+          if (d.people.isEmpty)
+            _none(context, 'Nikt nie jest wpisany.')
+          else
+            for (final PersonOption person in d.people)
+              _PersonRow(
+                person: person,
+                onTap: () =>
+                    Navigator.of(context).pop(ShowPersonMeetings(person.id)),
+              ),
+          // #P5
+          _section(context, 'Co robiliście?'),
+          if (activities.isEmpty)
+            _none(context, 'Bez aktywności.')
+          else
+            for (final StoredActivity activity in activities)
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 40),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 4,
+                  ),
+                  child: Row(
+                    children: [
+                      ExcludeSemantics(
+                        child: InitialDisc(
+                          id: activity.id,
+                          text: activity.name,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text.rich(
+                          TextSpan(
+                            children: [
+                              TextSpan(text: activity.name),
+                              if (activity.parentName != null)
+                                TextSpan(
+                                  text: ' · ${activity.parentName}',
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: p.textMuted,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                            ],
+                          ),
+                          style: theme.textTheme.bodyLarge?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          // #P6 — in the showing mode (ISSUE-020) this section does not exist.
+          _section(context, 'Notatki'),
+          if (d.notes.isEmpty)
+            _none(context, 'Bez notatki.')
+          else
+            for (final String note in d.notes)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: p.surface,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: SelectableText(
+                      note,
+                      style: theme.textTheme.bodyLarge?.copyWith(color: p.text),
+                    ),
+                  ),
+                ),
+              ),
+        ],
+      ),
+    );
+  }
+
+  Widget _section(BuildContext context, String title) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
+    child: Semantics(
+      header: true,
+      child: Text(
+        title,
+        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+          color: Theme.of(context).colorScheme.primary,
+        ),
+      ),
+    ),
+  );
+
+  Widget _none(BuildContext context, String text) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+    child: Text(
+      text,
+      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+        color: FriendsheetPalette.of(context).textMuted,
+        fontWeight: FontWeight.w600,
+      ),
+    ),
+  );
+}
+
+/// #P4: a person of the meeting — a tap shows their meetings.
+class _PersonRow extends StatelessWidget {
+  const _PersonRow({required this.person, required this.onTap});
+
+  final PersonOption person;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final FriendsheetPalette p = FriendsheetPalette.of(context);
+    return MergeSemantics(
+      child: Semantics(
+        button: true,
+        onTapHint: 'pokazać spotkania',
+        child: InkWell(
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 56),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              child: Row(
+                children: [
+                  ExcludeSemantics(
+                    child: InitialDisc(id: person.id, text: person.firstName),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      person.fullName,
+                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  Icon(Icons.chevron_right_rounded, color: p.textMuted),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

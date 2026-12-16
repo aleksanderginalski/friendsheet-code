@@ -546,10 +546,12 @@ void main() {
           await saveNewMeeting(imported, entry(p, a), now: at);
           final String before = await fingerprintOf(imported);
           final ImportReport report = await importCopy(imported, fakeCopy());
+          // D5 = a (ISSUE-010): the number of records in the sentence.
           expect(
             report.problems.single.message,
-            'w aplikacji są wpisy, których nie ma w żadnej kopii — import by je skasował',
+            madeHereMessage(await recordsMadeInThisApp(imported)),
           );
+          expect(report.problems.single.count, 1);
           expect(await fingerprintOf(imported), before);
         },
       );

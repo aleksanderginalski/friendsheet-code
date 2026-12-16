@@ -11,6 +11,7 @@ import '../data/database.dart';
 import '../import/copy_documents.dart';
 import '../import/firebase_copy.dart';
 import '../import/import_from_document.dart';
+import '../import/import_record.dart';
 import '../import/importer.dart';
 import 'backup_setup_screen.dart';
 import 'backup_warning.dart';
@@ -131,6 +132,8 @@ class _DataStateScreenState extends State<DataStateScreen>
         widget.documents,
         await widget.cacheDirectory(),
         lock: widget.backup.lock,
+        // D4 = a (ISSUE-010): a change made here since the last import stops the next one.
+        memory: FileImportMemory(widget.location),
         onPicked: () {
           // A new file is on its way: the last result no longer describes the app's data.
           if (mounted) {

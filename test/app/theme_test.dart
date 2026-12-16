@@ -250,4 +250,57 @@ void main() {
       );
     },
   );
+
+  // ISSUE-010 (style.md v1.7 → pasek komunikatu; spotkanie.md → Style rules applied): the bar after a deletion and
+  // "Zapisano zmiany." — the text colour as the bar, the background as its words, the action: light — the "Zapisane!"
+  // text of the dark mode; dark — the lip of the light mode (its "Zapisane!" text gave 4.39 when pressed).
+  // SnackBarAction overlays the action with its own colour (10 % pressed) and the splash adds as much.
+  for (final (String mode, ThemeData theme, FriendsheetPalette p, Color action)
+      in [
+        (
+          'light',
+          FriendsheetTheme.light,
+          FriendsheetPalette.light,
+          FriendsheetPalette.dark.onSavedPanel,
+        ),
+        (
+          'dark',
+          FriendsheetTheme.dark,
+          FriendsheetPalette.dark,
+          FriendsheetPalette.light.primaryLip,
+        ),
+      ]) {
+    test(
+      '$mode: the message bar from the palette, its words and its action ≥ 4.5:1',
+      () {
+        final ColorScheme c = theme.colorScheme;
+        expect(c.inverseSurface, p.text);
+        expect(c.onInverseSurface, p.background);
+        expect(c.inversePrimary, action);
+        expect(theme.snackBarTheme.backgroundColor, p.text);
+        expect(theme.snackBarTheme.actionTextColor, action);
+        expect(theme.snackBarTheme.behavior, SnackBarBehavior.floating);
+        expect(
+          theme.snackBarTheme.elevation,
+          0,
+          reason: 'depth only from the lip — no blurred shadow (style.md)',
+        );
+        final Color bar = c.inverseSurface;
+        expect(contrast(c.onInverseSurface, bar), greaterThanOrEqualTo(text));
+        expect(contrast(action, bar), greaterThanOrEqualTo(text));
+        for (final double alpha in [0.10, 0.20]) {
+          final Color pressed = Color.alphaBlend(
+            action.withValues(alpha: alpha),
+            bar,
+          );
+          expect(
+            contrast(action, pressed),
+            greaterThanOrEqualTo(text),
+            reason: 'action over its own overlay at ${(alpha * 100).round()} %',
+          );
+        }
+        expect(contrast(bar, p.background), greaterThanOrEqualTo(element));
+      },
+    );
+  }
 }
