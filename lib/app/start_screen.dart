@@ -1,14 +1,30 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
-/// The start screen: the app's name until ISSUE-009 brings the meetings, and the ⋮ menu that keeps the rarely used
-/// screens — "Stan danych" (ISSUE-005, decision D1 = A; Material 3: the top app bar's menu holds secondary actions) and
-/// "Odtwórz z kopii" (ISSUE-007, vault 05_DESIGN/odtworzenie.md O2: a new phone must not look for the restore under
-/// "Skonfiguruj kopię od nowa").
-class StartScreen extends StatelessWidget {
+import '../backup/backup_service.dart';
+import '../backup/backup_settings.dart';
+import '../data/database.dart';
+import 'backup_warning.dart';
+import 'lip_button.dart';
+import 'polish.dart';
+import 'warning_box.dart';
+
+/// The start screen (vault 05_DESIGN/ekran-startowy.md, ISSUE-009): the name, how many meetings the journal holds, the
+/// backup warning when something is wrong with the backup (D16 = yes — the same sentences as "Stan danych" #8), the
+/// reminder to keep writing in the first version until the switch (ISSUE-023 removes it with "Wczytaj kopię"), and
+/// "Nowe spotkanie" within the thumb's reach. The ⋮ menu keeps the rarely used screens — "Stan danych" (ISSUE-005, D1 =
+/// A; Material 3: the top app bar's menu holds secondary actions) and "Odtwórz z kopii" (ISSUE-007, odtworzenie.md O2).
+/// The list of meetings is ISSUE-010.
+class StartScreen extends StatefulWidget {
   const StartScreen({
     super.key,
     required this.dataStateScreen,
     this.restoreScreen,
+    this.database,
+    this.backup,
+    this.newMeetingScreen,
+    this.clock = DateTime.now,
   });
 
   /// Builds the "Stan danych" screen when the author opens it.
@@ -17,22 +33,112 @@ class StartScreen extends StatelessWidget {
   /// Builds the "Odtwórz z kopii" screen; without it (tests of other screens) the menu has no such item.
   final WidgetBuilder? restoreScreen;
 
+  /// The journal, for the count of meetings; without it (tests of other screens) the count is not shown.
+  final FriendsheetDatabase? database;
+
+  /// The backup, for the warning; without it the warning is not shown.
+  final BackupService? backup;
+
+  /// Builds "Nowe spotkanie"; it returns true when a meeting was saved. Without it there is no button.
+  final WidgetBuilder? newMeetingScreen;
+
+  final DateTime Function() clock;
+
+  @override
+  State<StartScreen> createState() => _StartScreenState();
+}
+
+/// What the start screen read: the count (null = could not be read) and the backup settings.
+typedef _StartState = ({
+  int? meetings,
+  BackupSettings? backup,
+  bool countFailed,
+});
+
+class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
+  late Future<_StartState> _state = _read();
+
+  /// The last state read, shown while the next read runs — nothing below jumps.
+  _StartState? _known;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// Back from the background: a background backup may have run meanwhile.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _reload();
+  }
+
+  void _reload() {
+    if (!mounted) return;
+    // A block, not an arrow: setState must not get the Future back.
+    setState(() {
+      _state = _read();
+    });
+  }
+
+  Future<_StartState> _read() async {
+    int? meetings;
+    bool countFailed = false;
+    final FriendsheetDatabase? db = widget.database;
+    if (db != null) {
+      try {
+        meetings = await db
+            .customSelect('SELECT COUNT(*) AS n FROM meetings')
+            .map((r) => r.read<int>('n'))
+            .getSingle();
+      } on Object {
+        countFailed = true;
+      }
+    }
+    BackupSettings? backup;
+    try {
+      backup = await widget.backup?.readSettings();
+    } on Object {
+      // An unreadable backup.json is "Stan danych"'s to tell (its #8c repairs it); the start screen stays quiet.
+      backup = null;
+    }
+    final _StartState read = (
+      meetings: meetings,
+      backup: backup,
+      countFailed: countFailed,
+    );
+    _known = read;
+    return read;
+  }
+
+  Future<void> _open(WidgetBuilder builder) async {
+    await Navigator.of(
+      context,
+    ).push<Object?>(MaterialPageRoute(builder: builder));
+    _reload();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final WidgetBuilder? restore = restoreScreen;
+    final WidgetBuilder? restore = widget.restoreScreen;
+    final WidgetBuilder? newMeeting = widget.newMeetingScreen;
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme colors = theme.colorScheme;
     return Scaffold(
       appBar: AppBar(
         actions: [
           PopupMenuButton<_Menu>(
             tooltip: 'Więcej',
-            onSelected: (item) => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: switch (item) {
-                  _Menu.dataState => dataStateScreen,
-                  _Menu.restore => restore!,
-                },
-              ),
-            ),
+            onSelected: (item) => _open(switch (item) {
+              _Menu.dataState => widget.dataStateScreen,
+              _Menu.restore => restore!,
+            }),
             itemBuilder: (context) => [
               const PopupMenuItem(
                 value: _Menu.dataState,
@@ -41,14 +147,117 @@ class StartScreen extends StatelessWidget {
               if (restore != null)
                 const PopupMenuItem(
                   value: _Menu.restore,
-                  child: Text('Odtwórz z kopii'),
+                  child: Text('Odtwórz z\u00a0kopii'),
                 ),
             ],
           ),
         ],
       ),
-      body: const Center(child: Text('Friendsheet')),
+      body: SafeArea(
+        top: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: FutureBuilder<_StartState>(
+                future: _state,
+                builder: (context, snapshot) {
+                  final _StartState? s = snapshot.data ?? _known;
+                  return ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    children: [
+                      Semantics(
+                        header: true,
+                        child: Text(
+                          'Friendsheet',
+                          style: theme.textTheme.headlineMedium?.copyWith(
+                            color: colors.onSurface,
+                          ),
+                        ),
+                      ),
+                      if (s != null) ..._summary(context, s),
+                    ],
+                  );
+                },
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: 1),
+                    child: Icon(
+                      Icons.info_rounded,
+                      size: 18,
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Do przejścia wpisuj spotkania w starej aplikacji. Spotkanie dodane tutaj zatrzyma następne '
+                      'wczytanie kopii.',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (newMeeting != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                child: LipButton.filled(
+                  label: 'Nowe spotkanie',
+                  icon: Icons.add_rounded,
+                  onPressed: () => unawaited(_open(newMeeting)),
+                ),
+              ),
+          ],
+        ),
+      ),
     );
+  }
+
+  List<Widget> _summary(BuildContext context, _StartState s) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme colors = theme.colorScheme;
+    final int? n = s.meetings;
+    final List<String> warning = widget.backup == null
+        ? const []
+        : backupWarningSentences(s.backup, widget.clock());
+    return [
+      if (s.countFailed)
+        Text(
+          'Nie udało się odczytać dziennika. Szczegóły: ⋮ → Stan danych.',
+          style: theme.textTheme.bodyLarge?.copyWith(color: colors.error),
+        )
+      else if (n != null)
+        Text(
+          n == 0
+              ? 'Jeszcze nie ma spotkań.'
+              : '${groupedNumber(n)} ${plural(n, 'spotkanie', 'spotkania', 'spotkań')} w dzienniku',
+          style: theme.textTheme.bodyLarge?.copyWith(
+            color: colors.onSurfaceVariant,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      if (warning.isNotEmpty) ...[
+        const SizedBox(height: 10),
+        WarningBox(warning),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton(
+            onPressed: () => unawaited(_open(widget.dataStateScreen)),
+            child: const Text('Stan danych'),
+          ),
+        ),
+      ],
+    ];
   }
 }
 

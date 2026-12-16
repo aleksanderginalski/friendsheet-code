@@ -24,6 +24,11 @@ class FriendsheetPalette extends ThemeExtension<FriendsheetPalette> {
     required this.error,
     required this.errorContainer,
     required this.onErrorContainer,
+    required this.selected,
+    required this.onSelected,
+    required this.selectedBorder,
+    required this.savedPanel,
+    required this.onSavedPanel,
   });
 
   /// Screen background. Mirrored in android/app/src/main/res/values(-night)/colors.xml (`window_background`), so the
@@ -62,6 +67,36 @@ class FriendsheetPalette extends ThemeExtension<FriendsheetPalette> {
   final Color errorContainer;
   final Color onErrorContainer;
 
+  /// A chosen tile (ISSUE-009 — day, person, activity): light blue face, dark blue label, blue frame **and a ✓** — never
+  /// the colour alone (SC 1.4.1). Blue is choice, green is action (style.md → Roles described now). Not Material's
+  /// `secondaryContainer`: here that equals the action green.
+  final Color selected;
+  final Color onSelected;
+
+  /// The frame and lip of a chosen tile — its state against the background (≥ 3:1, SC 1.4.11).
+  final Color selectedBorder;
+
+  /// The green "Zapisane!" panel after a meeting is saved, and its text.
+  final Color savedPanel;
+  final Color onSavedPanel;
+
+  /// The discs of people and activities (white initial, ≥ 4.5:1 with white), taken in turn by id. The same in both
+  /// modes: the name always stands next to the disc, so the disc carries nothing alone. The full palette of the 43
+  /// activities comes with their icons (ISSUE-014).
+  static const List<Color> discs = [
+    Color(0xFFB05E14),
+    Color(0xFF1A871D),
+    Color(0xFF7B45C2),
+    Color(0xFFC93A32),
+    Color(0xFF1A73B8),
+    Color(0xFFB85A0B),
+    Color(0xFF0F7C74),
+    Color(0xFFA23C8C),
+  ];
+
+  /// The disc colour of the person or activity [id] (a negative id — typed on the screen, not saved yet — too).
+  static Color discOf(int id) => discs[id.abs() % discs.length];
+
   static const FriendsheetPalette light = FriendsheetPalette(
     background: Color(0xFFFFFFFF),
     surface: Color(0xFFF6F7F6),
@@ -82,6 +117,11 @@ class FriendsheetPalette extends ThemeExtension<FriendsheetPalette> {
     error: Color(0xFFC62828),
     errorContainer: Color(0xFFFDECEA),
     onErrorContainer: Color(0xFF8C1D18),
+    selected: Color(0xFFDDF1FF),
+    onSelected: Color(0xFF0D4E73),
+    selectedBorder: Color(0xFF1C8FD0),
+    savedPanel: Color(0xFFDDF5D4),
+    onSavedPanel: Color(0xFF1A6B1D),
   );
 
   static const FriendsheetPalette dark = FriendsheetPalette(
@@ -101,6 +141,11 @@ class FriendsheetPalette extends ThemeExtension<FriendsheetPalette> {
     error: Color(0xFFFF8A80),
     errorContainer: Color(0xFF3B1A18),
     onErrorContainer: Color(0xFFFFDAD6),
+    selected: Color(0xFF0F3047),
+    onSelected: Color(0xFFD3EEFF),
+    selectedBorder: Color(0xFF3DB2F0),
+    savedPanel: Color(0xFF1E3A1E),
+    onSavedPanel: Color(0xFF9BE68F),
   );
 
   /// The palette of the current theme; screens built without [FriendsheetTheme] (tests of a single widget) get the
@@ -218,6 +263,21 @@ abstract final class FriendsheetTheme {
         titleTextStyle: text.titleLarge?.copyWith(color: p.text),
       ),
       dividerTheme: DividerThemeData(color: p.divider, thickness: 1),
+      // "Inny dzień…" (ISSUE-009): the chosen day and year are a choice — blue, with the chosen frame — not Material's
+      // green accent (ui review 2026-12-16; style.md: blue is choice, green is action).
+      datePickerTheme: DatePickerThemeData(
+        dayBackgroundColor: _whenSelected(p.selected),
+        dayForegroundColor: _whenSelected(p.onSelected),
+        dayShape: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? CircleBorder(
+                  side: BorderSide(color: p.selectedBorder, width: 2),
+                )
+              : null,
+        ),
+        yearBackgroundColor: _whenSelected(p.selected),
+        yearForegroundColor: _whenSelected(p.onSelected),
+      ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: p.surface,
@@ -247,6 +307,12 @@ abstract final class FriendsheetTheme {
       ),
     );
   }
+
+  /// [color] for the selected state, Material's own value otherwise.
+  static WidgetStateProperty<Color?> _whenSelected(Color color) =>
+      WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.selected) ? color : null,
+      );
 
   static OutlineInputBorder _frame(Color color) => OutlineInputBorder(
     borderRadius: BorderRadius.circular(14),

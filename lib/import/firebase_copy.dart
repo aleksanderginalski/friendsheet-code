@@ -8,7 +8,12 @@
 // Every problem is told without a value from the data — a kind of record, a field path, how many times — because the
 // message reaches the screen, the tool's output and possibly a Claude session (friendsheet-agents personal-data.md).
 
+import '../meetings/meeting_rules.dart';
 import 'polish_day.dart';
+
+// The weights and the longest name moved to meeting_rules.dart in ISSUE-009 (the add screen keeps the same rules).
+export '../meetings/meeting_rules.dart'
+    show meetingNameMaxLength, meetingWeights;
 
 /// One thing wrong with a copy or an import, told without any value from the data.
 class ImportProblem {
@@ -168,12 +173,6 @@ class CopyReading {
   final FirebaseCopy? copy;
   final List<ImportProblem> problems;
 }
-
-/// The meeting weights of the first version (`Meeting.validWeights`).
-const List<int> meetingWeights = [1, 2, 3, 5, 8, 13, 21];
-
-/// The longest meeting name, counted like the first version (`name.length`, UTF-16 code units).
-const int meetingNameMaxLength = 50;
 
 const String _meetingsKey = 'meetings';
 const String _personsKey = 'persons';

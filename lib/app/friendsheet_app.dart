@@ -11,6 +11,7 @@ import '../data/data_location.dart';
 import '../data/database.dart';
 import '../import/copy_documents.dart';
 import 'data_state_screen.dart';
+import 'new_meeting_screen.dart';
 import 'restore_notice.dart';
 import 'restore_screen.dart';
 import 'start_screen.dart';
@@ -31,7 +32,8 @@ class AppData {
 
 /// Friendsheet — a private journal of one person's friendships.
 ///
-/// The look is style D (ISSUE-008, `theme.dart`), light or dark after the phone's setting.
+/// The look is style D (ISSUE-008, `theme.dart`), light or dark after the phone's setting. The start screen leads to
+/// "Nowe spotkanie" — the first screen that writes (ISSUE-009).
 /// [database] is opened by `main.dart` before the first frame (ISSUE-004); the "Stan danych" screen is the first to
 /// read it (ISSUE-005). While the app runs, every write through drift asks for a background backup (ISSUE-006). After a
 /// restore (ISSUE-007) the app opens its data again through [reopen] and starts over on "Stan danych" with the notice.
@@ -116,6 +118,9 @@ class _FriendsheetAppState extends State<FriendsheetApp> {
       notice: notice,
     );
     Widget start() => StartScreen(
+      database: _database,
+      backup: _backup,
+      newMeetingScreen: (_) => NewMeetingScreen(database: _database),
       dataStateScreen: (_) => dataState(),
       restoreScreen: restore == null || widget.reopen == null
           ? null

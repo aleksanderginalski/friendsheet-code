@@ -15,17 +15,27 @@ class LipButton extends StatelessWidget {
     super.key,
     required this.label,
     required this.onPressed,
+    this.icon,
+    this.semanticsLabel,
   }) : filled = true;
 
   const LipButton.outlined({
     super.key,
     required this.label,
     required this.onPressed,
+    this.icon,
+    this.semanticsLabel,
   }) : filled = false;
 
   final String label;
   final VoidCallback? onPressed;
   final bool filled;
+
+  /// An icon before the label ("Nowe spotkanie" on the start screen, ISSUE-009).
+  final IconData? icon;
+
+  /// What the screen reader hears instead of [label] — e.g. why a disabled "Zapisz spotkanie" waits ("Brakuje: nazwa").
+  final String? semanticsLabel;
 
   /// Height of the lip and of the press, in dp.
   static const double lip = 4;
@@ -74,12 +84,26 @@ class LipButton extends StatelessWidget {
           backgroundBuilder: (context, states, child) =>
               _face(p, states, still, child),
         ),
-        child: Text(
-          label.toUpperCase(),
-          semanticsLabel: label,
-          textAlign: TextAlign.center,
-        ),
+        child: _label(),
       ),
+    );
+  }
+
+  Widget _label() {
+    final Widget text = Text(
+      label.toUpperCase(),
+      semanticsLabel: semanticsLabel ?? label,
+      textAlign: TextAlign.center,
+    );
+    final IconData? glyph = icon;
+    if (glyph == null) return text;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(glyph, size: 22),
+        const SizedBox(width: 8),
+        Flexible(child: text),
+      ],
     );
   }
 

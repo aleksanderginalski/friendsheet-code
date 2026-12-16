@@ -58,6 +58,29 @@ void main() {
             p.background,
             element,
           ),
+          // ISSUE-009 (vault 05_DESIGN/nowe-spotkanie.md → measurement): the choice tile, the saved panel, the discs.
+          ('chosen tile label / its face', p.onSelected, p.selected, text),
+          (
+            'chosen tile frame / background (its state)',
+            p.selectedBorder,
+            p.background,
+            element,
+          ),
+          (
+            'focus frame on a chosen tile (2 dp in) / face',
+            p.onSelected,
+            p.selected,
+            element,
+          ),
+          ('"Zapisane!" text / panel', p.onSavedPanel, p.savedPanel, text),
+          (
+            '✓ on a chosen tile / its face (ui review)',
+            p.selectedBorder,
+            p.selected,
+            element,
+          ),
+          for (final Color disc in FriendsheetPalette.discs)
+            ('white initial / disc $disc', Colors.white, disc, text),
         ];
         for (final (String name, Color a, Color b, double min) in pairs) {
           expect(
@@ -67,6 +90,26 @@ void main() {
           );
         }
       });
+
+      test(
+        'ui review: the chosen day in the calendar is a choice — blue face, label and frame',
+        () {
+          final DatePickerThemeData d = theme.datePickerTheme;
+          const Set<WidgetState> chosen = {WidgetState.selected};
+          expect(d.dayBackgroundColor!.resolve(chosen), p.selected);
+          expect(d.dayForegroundColor!.resolve(chosen), p.onSelected);
+          expect(
+            (d.dayShape!.resolve(chosen)! as CircleBorder).side.color,
+            p.selectedBorder,
+          );
+          expect(d.yearBackgroundColor!.resolve(chosen), p.selected);
+          expect(
+            d.dayBackgroundColor!.resolve(const {}),
+            isNull,
+            reason: "other days keep Material's own",
+          );
+        },
+      );
 
       test('screens read the palette through ColorScheme roles', () {
         final ColorScheme c = theme.colorScheme;
