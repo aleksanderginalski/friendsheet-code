@@ -4,6 +4,7 @@
 //   dart run tool/write_fake_copy.dart <out.json>          the small copy of the tests (test/support/fake_copy.dart)
 //   dart run tool/write_fake_copy.dart <out.json> --full   a copy of the real one's size (vault kickoff/RECON.md)
 //   dart run tool/write_fake_copy.dart <out.json> --broken the small copy with one unknown field — the import refuses it
+//   dart run tool/write_fake_copy.dart <out.json> --showcase  a small diary for the README screenshots (ISSUE-034)
 //
 // Never a piece of real data: people only from the stems "Wymyśl-", "Testow-", "Zmyśl-" and "Przykład-"
 // (friendsheet-agents personal-data.md). The file goes outside every repo (the .gitignore does not cover *.json).
@@ -16,7 +17,7 @@ Future<void> main(List<String> args) async {
   final List<String> paths = args.where((a) => !a.startsWith('--')).toList();
   if (paths.length != 1) {
     stderr.writeln(
-      'usage: dart run tool/write_fake_copy.dart <out.json> [--full | --broken]',
+      'usage: dart run tool/write_fake_copy.dart <out.json> [--full | --broken | --showcase]',
     );
     exitCode = 64;
     return;
@@ -24,6 +25,8 @@ Future<void> main(List<String> args) async {
   final Map<String, Object?> copy;
   if (args.contains('--full')) {
     copy = fullSizeFakeCopy();
+  } else if (args.contains('--showcase')) {
+    copy = showcaseFakeCopy();
   } else if (args.contains('--broken')) {
     copy = fakeCopy();
     data(copy, 'meetings', meetingId(1))['testowePole'] = 'x';
@@ -289,6 +292,178 @@ Map<String, Object?> fullSizeFakeCopy() {
       'users/*/persons/*': persons.length,
       'users/*/persons/*/catch_up_topics/*': 141,
       'users/*/sharing_tokens/*': 1,
+    },
+  };
+  return jsonDecode(jsonEncode(copy)) as Map<String, Object?>;
+}
+
+/// A small made-up diary to show in the README screenshots (ISSUE-034, D2 = W2): 29 meetings, the last on 2026-12-14,
+/// a recurring board-game evening since 2024 for the search screenshot, eight people, one pair and one group.
+/// Deterministic: every call gives the same tree.
+///
+/// People and the group only from the made-up stems, like every other copy here. Meeting and activity names are
+/// ordinary words, so the diary reads like a real one — and none can repeat a real meeting: the personal-data list holds
+/// a meeting name only as a phrase of at least three words and 12 letters (friendsheet-agents build-stems.ps1), and
+/// every name here is shorter or has a made-up person in it. Notes are made-up stems: no screenshot shows them.
+Map<String, Object?> showcaseFakeCopy() {
+  const String u = 'users/$fakeUserId';
+  final DateTime t0 = DateTime.utc(2024, 9, 1, 12);
+
+  Map<String, Object?> doc(String path, Map<String, Object?> data) => {
+    'path': path,
+    'exists': true,
+    'createTime': '2026-12-14T21:00:00.000000Z',
+    'updateTime': '2026-12-14T21:00:00.000000Z',
+    'data': data,
+    'collections': <String, Object?>{},
+  };
+
+  // People 1 and 2 are a pair; 4 has a nickname.
+  const List<(String, String)> names = [
+    ('Testowa', 'Wymyślińska'),
+    ('Zmyślony', 'Przykładowski'),
+    ('Przykładowa', 'Zmyślonek'),
+    ('Wymyślony', 'Testowiak'),
+    ('Zmyślona', 'Testowska'),
+    ('Testowy', 'Zmyślak'),
+    ('Wymyślona', 'Przykładowska'),
+    ('Przykładowy', 'Wymyśliński'),
+  ];
+  final List<Map<String, Object?>> persons = [
+    for (int n = 1; n <= names.length; n++)
+      doc('$u/persons/${personId(n)}', {
+        'firstName': names[n - 1].$1,
+        'lastName': names[n - 1].$2,
+        if (n == 4) 'nicknames': ['Wymyślak'],
+        if (n <= 2) ...{
+          'partnerId': personId(3 - n),
+          'partnerLinkedAt': instant(t0.add(const Duration(days: 2))),
+        },
+        'createdAt': instant(t0.add(Duration(minutes: n))),
+        'userId': fakeUserId,
+      }),
+  ];
+
+  // Activities: one with two below it ("Sport"), the rest on their own; all can be picked.
+  const List<(String, String, int?)> activityRows = [
+    ('Planszówki', 'star', null),
+    ('Kawa', 'local_cafe', null),
+    ('Spacer', 'park', null),
+    ('Kolacja', 'restaurant', null),
+    ('Kino', 'movie', null),
+    ('Koncert', 'music_note', null),
+    ('Wycieczka', 'hiking', null),
+    ('Sport', 'sports_soccer', null),
+    ('Rower', 'hiking', 8),
+    ('Bieganie', 'sports_soccer', 8),
+  ];
+  final List<Map<String, Object?>> activities = [
+    for (int n = 1; n <= activityRows.length; n++)
+      doc('$u/activity_categories/${activityId(n)}', {
+        'name': activityRows[n - 1].$1,
+        'iconIdentifier': activityRows[n - 1].$2,
+        'parentCategoryId': activityRows[n - 1].$3 == null
+            ? null
+            : activityId(activityRows[n - 1].$3!),
+        'isSelectableAsActivity': true,
+        'isGlobal': false,
+        'createdAt': instant(t0.add(Duration(hours: n))),
+        'userId': fakeUserId,
+      }),
+  ];
+
+  // (day, name, people, activities, weight, notes) — oldest first.
+  const List<(String, String, List<int>, List<int>, int, int)> rows = [
+    ('2024-11-23', 'Planszówki u Testowej', [1, 2, 5, 6], [1], 3, 1),
+    ('2025-03-15', 'Planszówki u Testowej', [1, 2, 4], [1], 3, 0),
+    ('2025-06-21', 'Wyjazd w góry', [1, 2, 4, 5], [7], 8, 2),
+    ('2025-10-04', 'Planszówki u Testowej', [1, 5, 6], [1], 3, 0),
+    ('2026-01-17', 'Kino', [5, 7], [5], 2, 0),
+    ('2026-03-08', 'Brunch', [1, 5, 7], [4], 3, 0),
+    ('2026-05-23', 'Grill u Przykładowskich', [1, 2, 7, 8], [4], 5, 1),
+    ('2026-07-11', 'Wakacje', [1, 2], [7], 13, 2),
+    ('2026-09-05', 'Ognisko', [3, 4, 7, 8], [7], 5, 0),
+    ('2026-09-12', 'Kawa po pracy', [5], [2], 2, 0),
+    ('2026-09-19', 'Wycieczka rowerowa', [4, 6], [9], 3, 0),
+    ('2026-09-27', 'Urodziny Zmyślonego', [1, 2, 3, 4, 5, 6], [4], 8, 1),
+    ('2026-10-03', 'Kawa', [7], [2], 2, 0),
+    ('2026-10-10', 'Wieczór filmowy', [1, 2], [5], 3, 0),
+    ('2026-10-17', 'Bieganie', [6], [10], 1, 0),
+    ('2026-10-24', 'Kolacja u Wymyślińskich', [1, 2, 3], [4], 5, 1),
+    ('2026-11-01', 'Spacer z psem', [3], [3], 2, 0),
+    ('2026-11-07', 'Planszówki u Testowej', [1, 2, 5, 6], [1], 3, 1),
+    ('2026-11-14', 'Koncert', [7, 8], [6], 5, 0),
+    ('2026-11-15', 'Kawa po pracy', [5], [2], 2, 0),
+    ('2026-11-22', 'Mecz w pubie', [4, 6], [8], 3, 0),
+    ('2026-11-28', 'Sushi', [1, 2], [4], 3, 0),
+    ('2026-12-05', 'Wieczór gier', [1, 2, 4, 5, 6], [1], 5, 1),
+    ('2026-12-06', 'Mikołajki', [1, 2, 3, 4, 5, 6, 7, 8], [4], 8, 2),
+    ('2026-12-07', 'Kręgle', [4, 6, 8], [8], 2, 0),
+    ('2026-12-09', 'Kawa', [3], [2], 2, 0),
+    ('2026-12-12', 'Jarmark świąteczny', [7, 8], [3], 3, 0),
+    ('2026-12-13', 'Spacer', [1, 2], [3], 2, 0),
+    ('2026-12-14', 'Lepienie pierogów', [3, 5, 7], [4], 5, 1),
+  ];
+  final List<Map<String, Object?>> meetings = [];
+  for (int i = 1; i <= rows.length; i++) {
+    final (day, name, people, picked, weight, noteCount) = rows[i - 1];
+    // 17:00 UTC is the same day in Poland, summer and winter; written down at 21:00 that evening.
+    final DateTime date = DateTime.parse('${day}T17:00:00Z');
+    final DateTime createdAt = date.add(const Duration(hours: 4));
+    meetings.add(
+      doc('$u/meetings/${meetingId(i)}', {
+        'name': name,
+        'date': instant(date),
+        'weight': weight,
+        'participantIds': [for (final int p in people) personId(p)],
+        'categoryIds': [for (final int a in picked) activityId(a)],
+        if (noteCount > 0)
+          'notes': [
+            for (int k = 1; k <= noteCount; k++) 'Wymyślona notatka $i.$k',
+          ],
+        'createdAt': instant(createdAt),
+        'updatedAt': instant(createdAt.add(const Duration(minutes: 5))),
+        'userId': fakeUserId,
+      }),
+    );
+  }
+
+  final List<Map<String, Object?>> groups = [
+    doc('$u/friend_groups/${groupId(1)}', {
+      'name': 'Wymyślona paczka',
+      'iconIdentifier': 'group_work',
+      'personIds': [personId(1), personId(2), personId(4), personId(5)],
+      'createdAt': instant(t0.add(const Duration(days: 5))),
+      'userId': fakeUserId,
+    }),
+  ];
+
+  final Map<String, Object?> copy = {
+    'startedAt': '2026-12-14T21:00:00.000Z',
+    'finishedAt': '2026-12-14T21:01:00.000Z',
+    'project': 'testowy-projekt',
+    'user': {
+      'path': u,
+      'exists': true,
+      'createTime': '2026-12-14T21:00:00.000000Z',
+      'updateTime': '2026-12-14T21:00:00.000000Z',
+      'data': {'onboardingCompletedAt': instant(t0)},
+      'collections': {
+        'activity_categories': activities,
+        'friend_groups': groups,
+        'meetings': meetings,
+        'persons': persons,
+      },
+    },
+    'legacyRootDocuments': <String, Object?>{},
+    'counts': {
+      'users/*': 1,
+      'users/*/activity_categories/*': activities.length,
+      'users/*/friend_groups/*': groups.length,
+      'users/*/meetings/*': meetings.length,
+      'users/*/persons/*': persons.length,
+      'users/*/persons/*/catch_up_topics/*': 0,
+      'users/*/sharing_tokens/*': 0,
     },
   };
   return jsonDecode(jsonEncode(copy)) as Map<String, Object?>;

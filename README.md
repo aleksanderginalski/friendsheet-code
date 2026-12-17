@@ -3,8 +3,17 @@
 **Prywatny dziennik znajomości jednej osoby, na Androida.** Spotkanie zapisujesz w minutę, a po latach szybko wracasz do tego,
 kto był, co się działo i jak to wyglądało.
 
-> **Stan:** początek budowy: przypięty Flutter, podpis wydania, blokada danych osobowych, schemat bazy, import z pierwszej wersji,
-> pierwszy ekran, „Stan danych”, z którego wczytuje się kopię, i zaszyfrowana kopia zapasowa ze stanami z 30 dni. Co dalej:
+<p>
+  <img src="docs/screenshots/01-lista.png" width="260" alt="Ekran startowy: liczba spotkań, pole szukania i lista ostatnich spotkań">
+  <img src="docs/screenshots/02-nowe-spotkanie.png" width="260" alt="Nowe spotkanie: dzień, trzy wybrane osoby, aktywność i nazwa">
+  <img src="docs/screenshots/03-szukanie.png" width="260" alt="Szukanie: wybrana osoba i słowo z nazwy znajdują spotkania z kilku lat">
+</p>
+
+Start z listą spotkań · nowe spotkanie · szukanie po osobie i słowie z nazwy. *Zrzuty z emulatora; osoby i spotkania są wymyślone.*
+
+> **Stan:** budowa przed przejściem z pierwszej wersji; aplikacji nie ma jeszcze w sklepie. Działa: import z pierwszej wersji
+> z kontrolą liczb, zaszyfrowana kopia zapasowa ze stanami z 30 dni i odtworzenie z niej, ekran „Stan danych”, dodawanie spotkania
+> oraz lista spotkań z szukaniem, poprawianiem i usuwaniem z „Cofnij”, w jasnym i ciemnym motywie. Co dalej:
 > [backlog w vaulcie](https://github.com/aleksanderginalski/friendsheet-vault/blob/main/backlog/BACKLOG.md).
 
 ## Dlaczego nowa wersja
@@ -24,6 +33,7 @@ abonament. Druga wersja ma inną wizję: dziennik jednej osoby, budowany wyłąc
 - **Dane osobowe nigdy w repozytorium.** Repozytorium jest publiczne, więc testy, przykłady i zrzuty pokazują wyłącznie wymyślone
   osoby. Każdy commit sprawdza blokada
   ([reguła](https://github.com/aleksanderginalski/friendsheet-agents/blob/main/.claude/rules/personal-data.md)).
+  Jedyne obrazy poza ikonami to zrzuty w `docs/screenshots/` (patrz *Zrzuty w README*).
 - **Na telefon z danymi tylko wersje z Google Play** (patrz *Podpis wydania*).
 
 ## Jak powstaje
@@ -232,3 +242,37 @@ kasuje dane**.
   widzi danych poprzedniej, a Google Play rezerwuje go na zawsze. Musi się różnić od pierwszej wersji (`com.friendsheet.app`), bo obie
   stoją obok siebie na telefonie. Wartość zapisana jest w `../friendsheet-agents/.claude/rules/project-config.example.md`.
 - **Nazwa pod ikoną: „Friendsheet 2"**, dopóki obie aplikacje są na telefonie. Zmienia się z dowolnym wydaniem.
+
+## Zrzuty w README
+
+Leżą w `docs/screenshots/`. Blokada danych przepuszcza tam tylko PNG o wymiarach **540 × 1200** z nazwą z małych liter, cyfr
+i łączników, bez podfolderów. Zdjęcie z galerii ani pełny zrzut z telefonu nie mają tego rozmiaru, więc nie wejdą przez pomyłkę.
+**Treści obrazu blokada nie czyta:** autor ogląda każdy zrzut, zanim trafi na GitHuba.
+
+Zrzuty robi się wyłącznie na emulatorze z wymyślonymi danymi, nigdy na telefonie:
+
+1. Mały wymyślony dziennik, zapisany poza repozytorium: `dart run tool/write_fake_copy.dart <kopia.json> --showcase`.
+2. `adb shell pm clear com.friendsheet.journal`, `adb push <kopia.json> /sdcard/Download/`, a potem „Stan danych” → „Wczytaj kopię”.
+   Kopię zapasową skonfiguruj testowym hasłem, żeby start nie pokazywał uwagi o braku kopii.
+3. Ekran i pasek stanu:
+
+   ```sh
+   adb shell wm size 540x1200 && adb shell wm density 210     # ten sam układ w dp co 1080 x 2400 przy 420 dpi
+   adb shell settings put global sysui_demo_allowed 1
+   adb shell am broadcast -a com.android.systemui.demo -e command exit            # od zera: komendy nakładają się na siebie
+   adb shell am broadcast -a com.android.systemui.demo -e command enter
+   adb shell am broadcast -a com.android.systemui.demo -e command clock -e hhmm 1200
+   adb shell am broadcast -a com.android.systemui.demo -e command battery -e level 100 -e plugged false
+   adb shell am broadcast -a com.android.systemui.demo -e command network -e wifi show -e level 4 -e fully true
+   adb shell am broadcast -a com.android.systemui.demo -e command network -e mobile hide
+   adb shell am broadcast -a com.android.systemui.demo -e command notifications -e visible false
+   adb shell 'cmd notification list | while read k; do cmd notification snooze --for 7200000 "$k"; done'
+   ```
+
+   Na pasku zostają godzina 12:00, Wi-Fi i bateria. Tryb demonstracyjny na Androidzie 16 nie chowa ikon powiadomień, dlatego
+   ostatnia linia odkłada je na dwie godziny. Aplikację uruchom od nowa po zmianie rozmiaru. Klawiaturę po szukaniu chowa Enter
+   (`adb shell input keyevent 66`); „Wstecz” czyści pole szukania.
+4. Zrzut: `adb shell screencap -p /sdcard/zrzut.png`, potem `adb pull /sdcard/zrzut.png docs/screenshots/<nazwa>.png`. Bez `>` w
+   PowerShellu: przekierowanie zmienia plik binarny w tekst. Przed commitem obejrzyj każdy zrzut.
+5. Powrót: `adb shell am broadcast -a com.android.systemui.demo -e command exit`, `adb shell wm size reset`,
+   `adb shell wm density reset`.

@@ -78,6 +78,129 @@ void main() {
     },
   );
 
+  // ISSUE-034 (D2 = W2): the small diary behind the README screenshots.
+  group('the showcase copy', () {
+    test('imports without a problem and without a difference', () async {
+      final db = memoryDatabase();
+      addTearDown(db.close);
+      final ImportReport report = await importCopy(db, tool.showcaseFakeCopy());
+      expect(report.problems, isEmpty);
+      expect(report.imported, isTrue);
+      final Map<String, int> inFile = report.inFile!;
+      expect(report.inDatabase, inFile);
+      expect(inFile['spotkania'], 29);
+      expect(inFile['osoby'], 8);
+      expect(inFile['pary'], 1);
+      expect(inFile['grupy'], 1);
+      expect(inFile['spotkania bez uczestników'], 0);
+      expect(
+        await compareWithCopy(
+          db,
+          readFirebaseCopy(tool.showcaseFakeCopy()).copy!,
+        ),
+        isEmpty,
+      );
+    });
+
+    test('is the same on every call', () {
+      expect(
+        jsonEncode(tool.showcaseFakeCopy()),
+        jsonEncode(tool.showcaseFakeCopy()),
+      );
+    });
+
+    test('people, nicknames and the group start with a made-up stem', () {
+      final Map<String, Object?> collections =
+          (tool.showcaseFakeCopy()['user']!
+                  as Map<String, Object?>)['collections']!
+              as Map<String, Object?>;
+      final List<String> texts = [];
+      for (final Object? p in collections['persons']! as List) {
+        final Map<String, Object?> data =
+            (p! as Map<String, Object?>)['data']! as Map<String, Object?>;
+        texts
+          ..add(data['firstName']! as String)
+          ..add(data['lastName']! as String)
+          ..addAll(((data['nicknames'] as List?) ?? const []).cast<String>());
+      }
+      for (final Object? g in collections['friend_groups']! as List) {
+        texts.add(
+          ((g! as Map<String, Object?>)['data']!
+                  as Map<String, Object?>)['name']!
+              as String,
+        );
+      }
+      expect(texts.length, 8 * 2 + 1 + 1);
+      for (final String t in texts) {
+        expect(
+          _stems.any(t.startsWith),
+          isTrue,
+          reason: 'not a made-up stem: $t',
+        );
+      }
+    });
+
+    // The personal-data list holds a meeting name only as a phrase of at least three words and 12 letters
+    // (friendsheet-agents build-stems.ps1). Such a name here must carry a made-up person, so it can never be a real
+    // meeting's beginning; shorter names cannot be on the list at all. Notes are made-up stems.
+    test(
+      'a meeting name long enough for the list carries a made-up stem; notes are made up',
+      () {
+        final Map<String, Object?> collections =
+            (tool.showcaseFakeCopy()['user']!
+                    as Map<String, Object?>)['collections']!
+                as Map<String, Object?>;
+        int checked = 0;
+        for (final Object? m in collections['meetings']! as List) {
+          final Map<String, Object?> data =
+              (m! as Map<String, Object?>)['data']! as Map<String, Object?>;
+          final String name = data['name']! as String;
+          final List<String> words = name.split(RegExp(r'\s+'))
+            ..removeWhere((w) => w.isEmpty);
+          final int letters = name
+              .replaceAll(RegExp(r'[^\p{L}]', unicode: true), '')
+              .length;
+          if (words.length >= 3 && letters >= 12) {
+            checked++;
+            expect(
+              words.any((w) => _stems.any(w.startsWith)),
+              isTrue,
+              reason: 'a phrase that could match a real meeting: $name',
+            );
+          }
+          for (final String note
+              in ((data['notes'] as List?) ?? const []).cast<String>()) {
+            expect(_stems.any(note.startsWith), isTrue, reason: note);
+          }
+        }
+        expect(
+          checked,
+          greaterThan(0),
+          reason: 'the rule must have something to check',
+        );
+      },
+    );
+
+    test(
+      'the newest meeting is 2026-12-14 and none is in the future of the screenshots',
+      () {
+        final Map<String, Object?> collections =
+            (tool.showcaseFakeCopy()['user']!
+                    as Map<String, Object?>)['collections']!
+                as Map<String, Object?>;
+        final List<String> days = [
+          for (final Object? m in collections['meetings']! as List)
+            (((m! as Map<String, Object?>)['data']!
+                        as Map<String, Object?>)['date']!
+                    as Map<String, Object?>)['__timestamp__']!
+                as String,
+        ]..sort();
+        expect(days.first, startsWith('2024-11-23'));
+        expect(days.last, startsWith('2026-12-14'));
+      },
+    );
+  });
+
   group('the files written for the emulator', () {
     late Directory dir;
     setUp(
@@ -110,6 +233,13 @@ void main() {
       expect(
         jsonEncode(await write(['--full'])),
         jsonEncode(tool.fullSizeFakeCopy()),
+      );
+    });
+
+    test('--showcase holds the showcase copy', () async {
+      expect(
+        jsonEncode(await write(['--showcase'])),
+        jsonEncode(tool.showcaseFakeCopy()),
       );
     });
   });

@@ -54,7 +54,7 @@ void main() {
 
   test(
     'the personal data block starts .gitignore, the Flutter defaults come below it, and the only '
-    'exceptions are app images in Android resources (personal-data.md)',
+    'exceptions are app images in Android resources and README screenshots (personal-data.md, ISSUE-034)',
     () {
       final String gitignore = _read('.gitignore');
       final int block = gitignore.indexOf('# --- Personal data');
@@ -94,12 +94,25 @@ void main() {
           if (line.startsWith('!')) line,
       ];
       expect(exceptions, isNotEmpty);
-      for (final String line in exceptions) {
+      // ISSUE-034 (D3 = G2): README screenshots come back in one folder, PNG only, no subfolders; the guard in
+      // friendsheet-agents also checks the size. Every other exception is an app image.
+      expect(
+        exceptions.where((line) => !line.startsWith('!/android/')),
+        ['!/docs/screenshots/*.png'],
+        reason: 'besides app images, only the README screenshots may come back',
+      );
+      for (final String line in exceptions.where(
+        (line) => line.startsWith('!/android/'),
+      )) {
         expect(
           line,
           startsWith('!/android/app/src/main/res/'),
           reason: 'only app images may come back',
         );
+      }
+      // The exceptions sit below the block, so they win over it.
+      for (final String line in exceptions) {
+        expect(gitignore.indexOf(line), greaterThan(blockEnd), reason: line);
       }
     },
   );

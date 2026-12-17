@@ -58,13 +58,17 @@ serviceAccountKey*.json
 /personal-data/
 /real-data/
 # --- end of the personal data block ---
-# One exception: app images in Android resources (launcher icons). One line per image type, never the
-# whole folder -- `!/android/app/src/main/res/**` would let *.db back in.
+# Two exceptions. The first: app images in Android resources (launcher icons). One line per image type,
+# never the whole folder -- `!/android/app/src/main/res/**` would let *.db back in.
 !/android/app/src/main/res/**/*.png
 !/android/app/src/main/res/**/*.jpg
 !/android/app/src/main/res/**/*.jpeg
 !/android/app/src/main/res/**/*.gif
 !/android/app/src/main/res/**/*.webp
+# The second (ISSUE-034, the author's decision D3): README screenshots from the emulator. PNG only, one
+# folder, no subfolders; the guard in friendsheet-agents also lets in only a PNG of 540 x 1200 named
+# with a-z, 0-9 and hyphens -- a photo or a full-size phone screenshot is neither.
+!/docs/screenshots/*.png
 
 # --- Flutter defaults (flutter create 3.41.1, ISSUE-002) --- below the personal data block, never above it
 # Miscellaneous
