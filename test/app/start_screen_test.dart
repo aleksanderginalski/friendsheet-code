@@ -66,6 +66,7 @@ void main() {
       backup: backup,
       clock: () => now,
       dataStateScreen: (_) => const Scaffold(body: Text('Stan danych — ekran')),
+      personsScreen: (_) => const Scaffold(body: Text('Osoby — ekran')),
       newMeetingScreen:
           newMeeting ??
           (_) => const Scaffold(body: Text('Nowe spotkanie — ekran')),
@@ -185,16 +186,31 @@ void main() {
   });
 
   testWidgets(
-    'condition 7 (D4 = refusal; ISSUE-010 D4 = a): the reminder to keep writing and correcting in the first version',
+    'condition 7 (D4 = refusal; ISSUE-010 D4 = a; ISSUE-012 D5 = "wszystko"): the reminder to keep writing and correcting everything in the first version',
     (tester) async {
       await open(tester);
       expect(
         textsOnScreen(),
         contains(
-          'Do przejścia wpisuj i\u00a0poprawiaj spotkania w\u00a0starej aplikacji. Zmiana zrobiona tutaj zatrzyma następne '
+          'Do przejścia wpisuj i\u00a0poprawiaj wszystko w\u00a0starej aplikacji. Zmiana zrobiona tutaj zatrzyma następne '
           'wczytanie kopii.',
         ),
       );
+    },
+  );
+
+  testWidgets(
+    'ISSUE-012 D2 = E-b: "Osoby" in the bar next to ⋮ opens the list of people',
+    (tester) async {
+      await open(tester);
+      expect(find.widgetWithText(TextButton, 'Osoby'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('Osoby')).dx,
+        lessThan(tester.getTopLeft(find.byTooltip('Więcej')).dx),
+      );
+      await tester.tap(find.text('Osoby'));
+      await tester.pumpAndSettle();
+      expect(find.text('Osoby — ekran'), findsOneWidget);
     },
   );
 

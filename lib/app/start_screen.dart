@@ -13,6 +13,7 @@ import 'lip_button.dart';
 import 'meeting_list_view.dart';
 import 'meeting_screen.dart';
 import 'polish.dart';
+import 'switch_reminder.dart';
 import 'warning_box.dart';
 
 /// The start screen (vault 05_DESIGN/ekran-startowy.md, ISSUE-009): the name, how many meetings the journal holds, the
@@ -31,8 +32,12 @@ class StartScreen extends StatefulWidget {
     this.backup,
     this.newMeetingScreen,
     this.meetingScreen,
+    this.personsScreen,
     this.clock = DateTime.now,
   });
+
+  /// Builds the list of people (ISSUE-012, D2 = E-b — "Osoby" in the bar); without it there is no button.
+  final WidgetBuilder? personsScreen;
 
   /// Builds the "Stan danych" screen when the author opens it.
   final WidgetBuilder dataStateScreen;
@@ -154,6 +159,13 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
     return Scaffold(
       appBar: AppBar(
         actions: [
+          // #S1, ISSUE-012 D2 = E-b: the people one tap away, next to ⋮ (lista-osob.md → Navigation).
+          if (widget.personsScreen case final WidgetBuilder persons)
+            TextButton.icon(
+              onPressed: () => unawaited(_open(persons)),
+              icon: const Icon(Icons.group_rounded, size: 20),
+              label: const Text('Osoby'),
+            ),
           PopupMenuButton<_Menu>(
             tooltip: 'Więcej',
             onSelected: (item) => _open(switch (item) {
@@ -243,39 +255,10 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
     );
   }
 
-  /// #S5: until the switch the first version is where meetings are written and corrected (D4 = a — a change here stops
-  /// the next import). Gone with "Wczytaj kopię" in ISSUE-023.
-  Widget _reminder(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final ColorScheme colors = theme.colorScheme;
-    return Padding(
-      padding: const EdgeInsets.only(top: 10),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 1),
-            child: Icon(
-              Icons.info_rounded,
-              size: 18,
-              color: colors.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              'Do przejścia wpisuj i\u00a0poprawiaj spotkania w\u00a0starej aplikacji. Zmiana zrobiona tutaj zatrzyma '
-              'następne wczytanie kopii.',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colors.onSurfaceVariant,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  /// #S5: until the switch the first version is where everything is written and corrected (D4 = a — a change here
+  /// stops the next import; ISSUE-012 D5 = "wszystko"). Gone with "Wczytaj kopię" in ISSUE-023.
+  Widget _reminder(BuildContext context) =>
+      const Padding(padding: EdgeInsets.only(top: 10), child: SwitchReminder());
 
   List<Widget> _summary(BuildContext context, _StartState s) {
     final ThemeData theme = Theme.of(context);

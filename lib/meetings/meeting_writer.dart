@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 
 import '../data/database.dart';
+import '../persons/person_rules.dart';
 import 'meeting_details.dart';
 import 'meeting_rules.dart';
 import 'search.dart';
@@ -466,8 +467,8 @@ Future<void> _checkAgainstJournal(
   ];
   int newId = -1;
   for (final NewPerson p in draftPeople.whereType<NewPerson>()) {
-    final bool twin = personNamed(people, p.firstName, p.lastName) != null;
-    if (twin && (p.nickname ?? '').trim().isEmpty) {
+    // The same rule as a person added on the list of people (person_writer.dart → addPerson).
+    if (nicknameNeeded(people, p.firstName, p.lastName, p.nickname)) {
       problems.add(
         'nowa osoba: takie imię i nazwisko już jest, potrzebna ksywka',
       );

@@ -318,7 +318,8 @@ Map<String, Object?> showcaseFakeCopy() {
     'collections': <String, Object?>{},
   };
 
-  // People 1 and 2 are a pair; 4 has a nickname.
+  // People 1 and 2 are a pair; 4 has two nicknames; 1, 3 and 5 have a birthday (5 on 29 February). ISSUE-012: 9 and
+  // 10 are twins of first and last name without a nickname (9 at one meeting, 10 at none); 11 is written down nowhere.
   const List<(String, String)> names = [
     ('Testowa', 'Wymyślińska'),
     ('Zmyślony', 'Przykładowski'),
@@ -328,13 +329,17 @@ Map<String, Object?> showcaseFakeCopy() {
     ('Testowy', 'Zmyślak'),
     ('Wymyślona', 'Przykładowska'),
     ('Przykładowy', 'Wymyśliński'),
+    ('Testowina', 'Wymyślińska'),
+    ('Testowina', 'Wymyślińska'),
+    ('Testowit', 'Zmyślny'),
   ];
   final List<Map<String, Object?>> persons = [
     for (int n = 1; n <= names.length; n++)
       doc('$u/persons/${personId(n)}', {
         'firstName': names[n - 1].$1,
         'lastName': names[n - 1].$2,
-        if (n == 4) 'nicknames': ['Wymyślak'],
+        if (n == 4) 'nicknames': ['Wymyślak', 'Testowiec'],
+        if (_showcaseBirthdays[n] case final String b) 'birthDayMonth': b,
         if (n <= 2) ...{
           'partnerId': personId(3 - n),
           'partnerLinkedAt': instant(t0.add(const Duration(days: 2))),
@@ -386,7 +391,7 @@ Map<String, Object?> showcaseFakeCopy() {
     ('2026-09-12', 'Kawa po pracy', [5], [2], 2, 0),
     ('2026-09-19', 'Wycieczka rowerowa', [4, 6], [9], 3, 0),
     ('2026-09-27', 'Urodziny Zmyślonego', [1, 2, 3, 4, 5, 6], [4], 8, 1),
-    ('2026-10-03', 'Kawa', [7], [2], 2, 0),
+    ('2026-10-03', 'Kawa', [7, 9], [2], 2, 0),
     ('2026-10-10', 'Wieczór filmowy', [1, 2], [5], 3, 0),
     ('2026-10-17', 'Bieganie', [6], [10], 1, 0),
     ('2026-10-24', 'Kolacja u Wymyślińskich', [1, 2, 3], [4], 5, 1),
@@ -472,3 +477,10 @@ Map<String, Object?> showcaseFakeCopy() {
 /// The first version's weights (`lib/import/firebase_copy.dart` → `meetingWeights`), here so this file does not
 /// depend on the app.
 const List<int> meetingWeightsForFake = [1, 2, 3, 5, 8, 13, 21];
+
+/// The birthdays of the showcase's people (`MM-DD`, ISSUE-012): one in March, one at Christmas, one on 29 February.
+const Map<int, String> _showcaseBirthdays = {
+  1: '03-14',
+  3: '12-24',
+  5: '02-29',
+};

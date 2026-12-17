@@ -13,6 +13,9 @@ import '../import/copy_documents.dart';
 import 'data_state_screen.dart';
 import 'meeting_screen.dart';
 import 'new_meeting_screen.dart';
+import 'person_meetings_screen.dart';
+import 'person_screen.dart';
+import 'persons_screen.dart';
 import 'restore_notice.dart';
 import 'restore_screen.dart';
 import 'start_screen.dart';
@@ -107,6 +110,35 @@ class _FriendsheetAppState extends State<FriendsheetApp> {
     });
   }
 
+  // The screens that lead to each other — a meeting to its people, a person to their meetings, pair and twins
+  // (ISSUE-012) — are built by methods, so each can reach the others.
+
+  Widget _meetingScreen(int id) => MeetingScreen(
+    database: _database,
+    meetingId: id,
+    editScreen: (details) =>
+        NewMeetingScreen(database: _database, editing: details),
+    personScreen: _personScreen,
+  );
+
+  Widget _personScreen(int id) => PersonScreen(
+    database: _database,
+    personId: id,
+    meetingsScreen: (personId) => PersonMeetingsScreen(
+      database: _database,
+      personId: personId,
+      meetingScreen: _meetingScreen,
+    ),
+    personScreen: _personScreen,
+    twinsScreen: (_) => _personsScreen(twinsOnly: true),
+  );
+
+  Widget _personsScreen({bool twinsOnly = false}) => PersonsScreen(
+    database: _database,
+    personScreen: _personScreen,
+    twinsOnly: twinsOnly,
+  );
+
   @override
   Widget build(BuildContext context) {
     final RestoreService? restore = _restore;
@@ -122,12 +154,8 @@ class _FriendsheetAppState extends State<FriendsheetApp> {
       database: _database,
       backup: _backup,
       newMeetingScreen: (_) => NewMeetingScreen(database: _database),
-      meetingScreen: (id) => MeetingScreen(
-        database: _database,
-        meetingId: id,
-        editScreen: (details) =>
-            NewMeetingScreen(database: _database, editing: details),
-      ),
+      meetingScreen: _meetingScreen,
+      personsScreen: (_) => _personsScreen(),
       dataStateScreen: (_) => dataState(),
       restoreScreen: restore == null || widget.reopen == null
           ? null

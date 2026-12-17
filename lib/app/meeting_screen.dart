@@ -44,8 +44,13 @@ class MeetingScreen extends StatefulWidget {
     required this.database,
     required this.meetingId,
     required this.editScreen,
+    this.personScreen,
     this.clock = DateTime.now,
   });
+
+  /// A person's screen (ISSUE-012, D2: #P4 → osoba.md). Without it a person shows their meetings on the list, as
+  /// before (P-d).
+  final Widget Function(int personId)? personScreen;
 
   final FriendsheetDatabase database;
   final int meetingId;
@@ -127,6 +132,22 @@ class _MeetingScreenState extends State<MeetingScreen> {
           ),
         );
     }
+  }
+
+  /// #P4: the person's screen (D2 of ISSUE-012); back here the meeting is read again — the name may have changed.
+  Future<void> _openPerson(int personId) async {
+    final Widget Function(int)? screen = widget.personScreen;
+    if (screen == null) {
+      Navigator.of(context).pop(ShowPersonMeetings(personId));
+      return;
+    }
+    await Navigator.of(
+      context,
+    ).push<Object?>(MaterialPageRoute(builder: (_) => screen(personId)));
+    if (!mounted) return;
+    setState(() {
+      _details = _read();
+    });
   }
 
   Future<void> _delete(MeetingDetails details) async {
@@ -271,8 +292,8 @@ class _MeetingScreenState extends State<MeetingScreen> {
             for (final PersonOption person in d.people)
               _PersonRow(
                 person: person,
-                onTap: () =>
-                    Navigator.of(context).pop(ShowPersonMeetings(person.id)),
+                toPerson: widget.personScreen != null,
+                onTap: () => unawaited(_openPerson(person.id)),
               ),
           // #P5
           _section(context, 'Co robiliście?'),
@@ -435,12 +456,17 @@ class _NotePanel extends StatelessWidget {
   }
 }
 
-/// #P4: a person of the meeting — a tap shows their meetings.
+/// #P4: a person of the meeting — a tap opens their screen (ISSUE-012), or without it shows their meetings.
 class _PersonRow extends StatelessWidget {
-  const _PersonRow({required this.person, required this.onTap});
+  const _PersonRow({
+    required this.person,
+    required this.onTap,
+    this.toPerson = false,
+  });
 
   final PersonOption person;
   final VoidCallback onTap;
+  final bool toPerson;
 
   @override
   Widget build(BuildContext context) {
@@ -448,7 +474,7 @@ class _PersonRow extends StatelessWidget {
     return MergeSemantics(
       child: Semantics(
         button: true,
-        onTapHint: 'pokazać spotkania',
+        onTapHint: toPerson ? 'pokazać osobę' : 'pokazać spotkania',
         child: InkWell(
           onTap: onTap,
           child: ConstrainedBox(

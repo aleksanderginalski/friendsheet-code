@@ -89,7 +89,10 @@ void main() {
       final Map<String, int> inFile = report.inFile!;
       expect(report.inDatabase, inFile);
       expect(inFile['spotkania'], 29);
-      expect(inFile['osoby'], 8);
+      expect(
+        inFile['osoby'],
+        11,
+      ); // ISSUE-012: two twins without a nickname and one written down nowhere
       expect(inFile['pary'], 1);
       expect(inFile['grupy'], 1);
       expect(inFile['spotkania bez uczestników'], 0);
@@ -130,7 +133,10 @@ void main() {
               as String,
         );
       }
-      expect(texts.length, 8 * 2 + 1 + 1);
+      expect(
+        texts.length,
+        11 * 2 + 2 + 1,
+      ); // ISSUE-012: 11 people, two nicknames, one group
       for (final String t in texts) {
         expect(
           _stems.any(t.startsWith),

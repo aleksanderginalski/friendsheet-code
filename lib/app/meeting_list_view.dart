@@ -30,7 +30,12 @@ class MeetingList extends StatefulWidget {
     this.onSearchFocus,
     this.today,
     this.clock = DateTime.now,
+    this.initialPersonId,
   });
+
+  /// The person filter (#2) from the start — the person's meetings opened from their screen (osoba.md #R4, ISSUE-012).
+  /// There "back" clears only the typed text and then goes back to the person.
+  final int? initialPersonId;
 
   final FriendsheetDatabase database;
 
@@ -71,6 +76,7 @@ class _MeetingListState extends State<MeetingList> {
   @override
   void initState() {
     super.initState();
+    _person = widget.initialPersonId;
     _queryFocus.addListener(() {
       widget.onSearchFocus?.call(_queryFocus.hasFocus);
       // The field to the top, so the results have room above the keyboard (as nowe-spotkanie.md #5).
@@ -255,8 +261,11 @@ class _MeetingListState extends State<MeetingList> {
     _items = items;
     _scrolledList();
     return PopScope<Object?>(
-      // System "back" first clears the search, then the filter (lista-spotkan.md → Navigation).
-      canPop: !_searching,
+      // System "back" first clears the search, then the filter (lista-spotkan.md → Navigation); with the filter given
+      // from the start, only the search — then back to the person (osoba.md → Navigation).
+      canPop: widget.initialPersonId == null
+          ? !_searching
+          : _query.text.isEmpty,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
         if (_query.text.isNotEmpty) {
@@ -368,9 +377,9 @@ class _MeetingListState extends State<MeetingList> {
             ),
           ),
           if (hasMeetings && !_searching && data.meetings.length > 40)
-            _FastScroller(
+            FastScroller(
               controller: _scroll,
-              yearAt: (fraction) {
+              labelAt: (fraction) {
                 final int i = (fraction * (data.meetings.length - 1)).round();
                 return data.meetings[i].day.substring(0, 4);
               },
@@ -770,21 +779,26 @@ class _MeetingRow extends StatelessWidget {
   }
 }
 
-/// #7 (D2 = L1): a thumb at the right edge while scrolling; dragging it shows the year in a bubble. Decoration for the
-/// screen reader, which scrolls and searches instead (lista-spotkan.md L-a).
-class _FastScroller extends StatefulWidget {
-  const _FastScroller({required this.controller, required this.yearAt});
+/// #7 (D2 = L1): a thumb at the right edge while scrolling; dragging it shows the year in a bubble — on the list of
+/// people the letter (lista-osob.md #LO7, ISSUE-012). Decoration for the screen reader, which scrolls and searches
+/// instead (lista-spotkan.md L-a).
+class FastScroller extends StatefulWidget {
+  const FastScroller({
+    super.key,
+    required this.controller,
+    required this.labelAt,
+  });
 
   final ScrollController controller;
 
-  /// The year of the meeting at [fraction] of the list.
-  final String Function(double fraction) yearAt;
+  /// What the bubble says at [fraction] of the list: the year of the meeting there, the letter of the person there.
+  final String Function(double fraction) labelAt;
 
   @override
-  State<_FastScroller> createState() => _FastScrollerState();
+  State<FastScroller> createState() => _FastScrollerState();
 }
 
-class _FastScrollerState extends State<_FastScroller> {
+class _FastScrollerState extends State<FastScroller> {
   static const double _thumb = 48;
   bool _shown = false;
   bool _dragging = false;
@@ -902,7 +916,7 @@ class _FastScrollerState extends State<_FastScroller> {
                                   vertical: 9,
                                 ),
                                 child: Text(
-                                  widget.yearAt(f),
+                                  widget.labelAt(f),
                                   style: Theme.of(context).textTheme.titleMedium
                                       ?.copyWith(
                                         color: p.onPrimary,

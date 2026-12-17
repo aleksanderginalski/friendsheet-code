@@ -23,7 +23,12 @@ class ChoiceTile extends StatelessWidget {
     this.semanticsLabel,
     this.tapHint,
     this.selectedIcon = Icons.check_circle_rounded,
+    this.compact = false,
   });
+
+  /// A tile of a grid — a month or a day of the birthday's sheet (osoba.md #R11, ISSUE-012): it fills its cell, the
+  /// label stands in the middle and the ✓ is small, so "mar ✓" fits a cell of about 51 dp.
+  final bool compact;
 
   final String label;
   final VoidCallback? onTap;
@@ -81,7 +86,9 @@ class ChoiceTile extends StatelessWidget {
               minimumSize: const WidgetStatePropertyAll(Size(48, height)),
               tapTargetSize: MaterialTapTargetSize.padded,
               padding: WidgetStatePropertyAll(
-                EdgeInsets.fromLTRB(leading == null ? 14 : 8, 8, 12, 8),
+                compact
+                    ? const EdgeInsets.symmetric(horizontal: 2, vertical: 8)
+                    : EdgeInsets.fromLTRB(leading == null ? 14 : 8, 8, 12, 8),
               ),
               shape: const WidgetStatePropertyAll(
                 RoundedRectangleBorder(
@@ -120,8 +127,12 @@ class ChoiceTile extends StatelessWidget {
                   ),
                 ],
                 if (selected) ...[
-                  const SizedBox(width: 6),
-                  Icon(selectedIcon, size: 20, color: p.selectedBorder),
+                  SizedBox(width: compact ? 2 : 6),
+                  Icon(
+                    selectedIcon,
+                    size: compact ? 14 : 20,
+                    color: p.selectedBorder,
+                  ),
                 ],
               ],
             ),
@@ -221,10 +232,12 @@ class InitialDisc extends StatelessWidget {
         initial,
         // Fixed size: the disc does not grow with the phone's text size, the name next to it does.
         textScaler: TextScaler.noScaling,
-        style: const TextStyle(
+        // 13 on the 28 dp disc; the 40 dp disc of the people's list and the 56 dp one of a person's screen (ISSUE-012)
+        // keep the proportion.
+        style: TextStyle(
           color: Colors.white,
           fontWeight: FontWeight.w900,
-          fontSize: 13,
+          fontSize: size * 13 / 28,
           height: 1,
         ),
       ),

@@ -49,6 +49,24 @@ Future<void> showNoteUndoBar(
   onRestored: onRestored,
 );
 
+/// The same bar for what a person's screen deletes (ISSUE-012, osoba.md #R14, lista-osob.md #LO10): a nickname, a
+/// birthday, a person written down nowhere. [restore] puts back what was taken; [restored] and [failed] say how it went.
+Future<void> showRestoreBar(
+  ScaffoldMessengerState messenger, {
+  required String message,
+  required Future<void> Function() restore,
+  required String restored,
+  required String failed,
+  VoidCallback? onRestored,
+}) => _showUndo(
+  messenger,
+  message: message,
+  restore: restore,
+  restored: restored,
+  failed: failed,
+  onRestored: onRestored,
+);
+
 Future<void> _showUndo(
   ScaffoldMessengerState messenger, {
   required String message,

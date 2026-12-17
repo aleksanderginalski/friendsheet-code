@@ -251,14 +251,15 @@ PersonOption? personNamed(
   String firstName,
   String? lastName,
 ) {
-  final String key = _nameKey(firstName, lastName);
+  final String key = personNameKey(firstName, lastName);
   for (final PersonOption p in people) {
-    if (_nameKey(p.firstName, p.lastName) == key) return p;
+    if (personNameKey(p.firstName, p.lastName) == key) return p;
   }
   return null;
 }
 
-String _nameKey(String first, String? last) =>
+/// The first and last name as the twin rule compares them: case and Polish letters aside, spaces at the ends cut.
+String personNameKey(String first, String? last) =>
     '${foldPolish(first.trim())}|${foldPolish((last ?? '').trim())}';
 
 /// "Ostatnio widziani": up to [limit] people from the latest meetings, [chosen] left out.
@@ -393,9 +394,9 @@ String personHint(PersonOption person) => person.nicknames.isNotEmpty
 
 /// Whether another person has exactly this first and last name — the suggestion then shows a nickname.
 bool hasNameTwin(PersonOption person, List<PersonOption> everyone) {
-  final String key = _nameKey(person.firstName, person.lastName);
+  final String key = personNameKey(person.firstName, person.lastName);
   return everyone.any(
-    (o) => o.id != person.id && _nameKey(o.firstName, o.lastName) == key,
+    (o) => o.id != person.id && personNameKey(o.firstName, o.lastName) == key,
   );
 }
 

@@ -11,6 +11,7 @@ import '../meetings/search.dart';
 import '../meetings/suggestions.dart';
 import 'choice_tile.dart';
 import 'lip_button.dart';
+import 'new_person_sheet.dart';
 import 'polish.dart';
 import 'theme.dart';
 import 'warning_box.dart';
@@ -356,25 +357,25 @@ class _NewMeetingScreenState extends State<NewMeetingScreen> {
 
   Future<void> _newPerson() async {
     final List<String> words = _who.text.trim().split(RegExp(r'\s+'));
-    final _PersonSheetResult? result =
-        await showModalBottomSheet<_PersonSheetResult>(
-          context: context,
-          isScrollControlled: true,
-          showDragHandle: true,
-          builder: (_) => _NewPersonSheet(
-            firstName: _capitalised(words.first),
-            lastName: words.skip(1).map(_capitalised).join(' '),
-            everyone: _everyone,
-          ),
-        );
+    final NewPersonResult? result = await showModalBottomSheet<NewPersonResult>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => NewPersonSheet(
+        firstName: _capitalised(words.first),
+        lastName: words.skip(1).map(_capitalised).join(' '),
+        everyone: _everyone,
+      ),
+    );
     if (!mounted) return;
     switch (result) {
-      case null:
+      // CreatedPerson comes only with the sheet's own write, which this screen does not give.
+      case null || CreatedPerson():
         break;
-      case _PickExisting(:final int id):
+      case PickExisting(:final int id):
         _addPeople([id]);
         return;
-      case _CreateNew(:final NewPerson person):
+      case CreateNew(:final NewPerson person):
         final int id = _nextNewId--;
         setState(() {
           _newPeople[id] = person;
@@ -1548,153 +1549,6 @@ class _SuggestionRowState extends State<_SuggestionRow> {
               ),
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/// What the "Nowa osoba" sheet decided.
-sealed class _PersonSheetResult {
-  const _PersonSheetResult();
-}
-
-class _PickExisting extends _PersonSheetResult {
-  const _PickExisting(this.id);
-
-  final int id;
-}
-
-class _CreateNew extends _PersonSheetResult {
-  const _CreateNew(this.person);
-
-  final NewPerson person;
-}
-
-/// #15: a new person from the field. The same first and last name as someone's (case and Polish letters aside) needs a
-/// nickname (the first version's rule) — or "Wybierz ją" takes the one already in the journal (decision N4).
-class _NewPersonSheet extends StatefulWidget {
-  const _NewPersonSheet({
-    required this.firstName,
-    required this.lastName,
-    required this.everyone,
-  });
-
-  final String firstName;
-  final String lastName;
-  final List<PersonOption> everyone;
-
-  @override
-  State<_NewPersonSheet> createState() => _NewPersonSheetState();
-}
-
-class _NewPersonSheetState extends State<_NewPersonSheet> {
-  late final TextEditingController _first = TextEditingController(
-    text: widget.firstName,
-  );
-  late final TextEditingController _last = TextEditingController(
-    text: widget.lastName,
-  );
-  final TextEditingController _nick = TextEditingController();
-
-  @override
-  void dispose() {
-    _first.dispose();
-    _last.dispose();
-    _nick.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final FriendsheetPalette p = FriendsheetPalette.of(context);
-    final PersonOption? twin = personNamed(
-      widget.everyone,
-      _first.text,
-      _last.text,
-    );
-    final bool valid =
-        _first.text.trim().isNotEmpty &&
-        (twin == null || _nick.text.trim().isNotEmpty);
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        16,
-        0,
-        16,
-        16 + MediaQuery.viewInsetsOf(context).bottom,
-      ),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Semantics(
-              header: true,
-              child: Text('Nowa osoba', style: theme.textTheme.titleLarge),
-            ),
-            const SizedBox(height: 14),
-            TextField(
-              controller: _first,
-              textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(labelText: 'Imię'),
-              onChanged: (_) => setState(() {}),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _last,
-              textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(
-                labelText: 'Nazwisko · można zostawić puste',
-              ),
-              onChanged: (_) => setState(() {}),
-            ),
-            if (twin != null) ...[
-              const SizedBox(height: 12),
-              // Plain text, not the blue of a choice (ui review): it tells, it is not chosen.
-              Text(
-                'Taka osoba już jest: ${twin.fullName} (${personHint(twin)}).',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: p.text,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton(
-                  onPressed: () =>
-                      Navigator.of(context).pop(_PickExisting(twin.id)),
-                  child: const Text('Wybierz ją'),
-                ),
-              ),
-              TextField(
-                controller: _nick,
-                decoration: const InputDecoration(
-                  labelText: 'Ksywka — żeby ich odróżnić',
-                ),
-                onChanged: (_) => setState(() {}),
-              ),
-            ],
-            const SizedBox(height: 16),
-            LipButton.filled(
-              label: 'Dodaj',
-              onPressed: valid
-                  ? () => Navigator.of(context).pop(
-                      _CreateNew(
-                        NewPerson(
-                          firstName: _first.text.trim(),
-                          lastName: _last.text.trim().isEmpty
-                              ? null
-                              : _last.text.trim(),
-                          nickname: twin == null || _nick.text.trim().isEmpty
-                              ? null
-                              : _nick.text.trim(),
-                        ),
-                      ),
-                    )
-                  : null,
-            ),
-          ],
         ),
       ),
     );
