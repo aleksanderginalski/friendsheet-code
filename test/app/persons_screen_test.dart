@@ -66,6 +66,8 @@ void main() {
         home: PersonsScreen(
           database: database ?? db,
           personScreen: personStandIn,
+          groupsScreen: (_) =>
+              Scaffold(appBar: AppBar(), body: const Text('lista grup')),
           twinsOnly: twinsOnly,
           clock: () => fixtureNow,
         ),
@@ -491,8 +493,52 @@ void main() {
         findsOneWidget,
       );
       expect(field, findsNothing);
+      // ISSUE-013: the row of groups says there are none yet.
+      expect(row('Grupy, jeszcze nie ma'), findsOneWidget);
     });
   });
+
+  group(
+    'ISSUE-013, condition 6: the row "Grupy" (#LO2a, D2 = GR-a, D6: the list stays flat)',
+    () {
+      testWidgets(
+        'under the count, one target "Grupy, 1 grupa"; it leads to the list of groups; gone while searching and filtering',
+        (tester) async {
+          await openList(tester);
+          final Finder groups = row('Grupy, 1${nb}grupa');
+          expect(groups, findsOneWidget);
+          expect(
+            tester.getTopLeft(groups).dy,
+            greaterThan(
+              tester.getTopLeft(find.text('8${nb}osób w${nb}dzienniku')).dy,
+            ),
+          );
+          expect(
+            tester.getTopLeft(groups).dy,
+            lessThan(tester.getTopLeft(field).dy),
+          );
+          // D6: no group sections in the list — each person once.
+          expect(find.text('Zmyślona paczka'), findsNothing);
+          await tester.enterText(field, 'zmy');
+          await tester.pumpAndSettle();
+          expect(groups, findsNothing);
+          await tester.enterText(field, '');
+          await tester.pumpAndSettle();
+          expect(groups, findsOneWidget);
+          await tester.tap(find.text('Pokaż'));
+          await tester.pumpAndSettle();
+          expect(groups, findsNothing, reason: 'the filter "Bez ksywki"');
+          await tester.tap(
+            find.bySemanticsLabel(RegExp('^Tylko osoby bez ksywki')),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(groups);
+          await tester.pumpAndSettle();
+          expect(find.text('lista grup'), findsOneWidget);
+        },
+      );
+    },
+  );
 
   group('condition 11: touch, contrast, dark, 200 %', () {
     for (final (String name, ThemeData theme) in [

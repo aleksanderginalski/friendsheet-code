@@ -12,6 +12,7 @@ import '../persons/person_writer.dart';
 import 'choice_tile.dart';
 import 'meeting_list_view.dart';
 import 'new_person_sheet.dart';
+import 'person_row.dart';
 import 'person_screen.dart';
 import 'polish.dart';
 import 'theme.dart';
@@ -25,6 +26,7 @@ class PersonsScreen extends StatefulWidget {
     super.key,
     required this.database,
     required this.personScreen,
+    this.groupsScreen,
     this.twinsOnly = false,
     this.clock = DateTime.now,
   });
@@ -33,6 +35,9 @@ class PersonsScreen extends StatefulWidget {
 
   /// A person's screen; it may hand back [PersonDeleted].
   final Widget Function(int personId) personScreen;
+
+  /// The list of groups (#LO2a, ISSUE-013); without it the row is not there.
+  final WidgetBuilder? groupsScreen;
 
   /// Opened with the filter "Bez ksywki" (#LO4a) — from a person's panel with three or more twins (osoba.md R3).
   final bool twinsOnly;
@@ -134,6 +139,13 @@ class _PersonsScreenState extends State<PersonsScreen> {
         onRestored: _reload,
       );
     }
+  }
+
+  /// #LO2a → the list of groups; back here read again (a group founded or deleted changes the count).
+  Future<void> _groups(WidgetBuilder groups) async {
+    _queryFocus.unfocus();
+    await Navigator.of(context).push<void>(MaterialPageRoute(builder: groups));
+    _reload();
   }
 
   /// #LO9: "Nowa osoba" — written by the sheet; then the new person's screen with "Dodano osobę.".
@@ -279,6 +291,13 @@ class _PersonsScreenState extends State<PersonsScreen> {
                           fontWeight: FontWeight.w600,
                         ),
                       ),
+                      // #LO2a — not while searching or filtering, as the header (LO-f).
+                      if (widget.groupsScreen case final groups?
+                          when !_searching)
+                        _GroupsRow(
+                          count: data.groupCount,
+                          onTap: () => unawaited(_groups(groups)),
+                        ),
                       // #LO3
                       if (data.twins.isNotEmpty && !_twins) ...[
                         const SizedBox(height: 10),
@@ -317,17 +336,17 @@ class _PersonsScreenState extends State<PersonsScreen> {
                 SliverList.builder(
                   itemCount: items.length,
                   itemBuilder: (context, i) => switch (items[i]) {
-                    final PersonMatch m => _PersonRow(
-                      match: m,
-                      meetings: data.meetingsOf[m.person.id] ?? 0,
+                    final PersonMatch m => PersonRow(
+                      person: m.person,
+                      parts: personRowParts(
+                        m.person,
+                        meetings: data.meetingsOf[m.person.id] ?? 0,
+                        // The nickname tells twins apart even where it did not match (lista-osob.md #LO6).
+                        nickname:
+                            m.viaNickname ??
+                            twinNickname(m.person, data.people),
+                      ),
                       twin: data.twinIds.contains(m.person.id),
-                      // The nickname tells twins apart even where it did not match (lista-osob.md #LO6).
-                      showNickname:
-                          m.viaNickname ??
-                          (m.person.nicknames.isNotEmpty &&
-                                  hasNameTwin(m.person, data.people)
-                              ? m.person.nicknames.first
-                              : null),
                       onTap: () => unawaited(_open(m.person.id)),
                     ),
                     final Object l => _Letter(l as String),
@@ -550,93 +569,60 @@ class _Letter extends StatelessWidget {
   );
 }
 
-/// #LO6: a person — the disc, the name, "34 spotkania · ostatnio …" (with the nickname first when it matched or tells
-/// twins apart), and for a twin without a nickname a third line. One target, one node for the screen reader.
-class _PersonRow extends StatelessWidget {
-  const _PersonRow({
-    required this.match,
-    required this.meetings,
-    required this.twin,
-    required this.showNickname,
-    required this.onTap,
-  });
+/// #LO2a: "Grupy · 10 grup ›" — the way to the list of groups (GR-a). In the 40 dp column of the people's discs; one
+/// target, one node for the screen reader.
+class _GroupsRow extends StatelessWidget {
+  const _GroupsRow({required this.count, required this.onTap});
 
-  final PersonMatch match;
-  final int meetings;
-  final bool twin;
-  final String? showNickname;
+  final int count;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final FriendsheetPalette p = FriendsheetPalette.of(context);
-    final PersonOption person = match.person;
-    final List<String> parts = [
-      if (showNickname != null) 'ksywka: $showNickname',
-      if (meetings == 0)
-        'jeszcze bez spotkań'
-      else
-        '$meetings ${plural(meetings, 'spotkanie', 'spotkania', 'spotkań')}',
-      if (person.lastSeenDay != null) 'ostatnio ${person.lastSeenDay}',
-    ];
-    final String aside = parts.join(' · ');
-    const String twinLine = 'bez ksywki — jest druga taka osoba';
-    final TextStyle? small = theme.textTheme.bodySmall?.copyWith(
-      color: p.textMuted,
-      fontWeight: FontWeight.w600,
-    );
-    final bool large = MediaQuery.textScalerOf(context).scale(10) > 13;
+    final String aside = count == 0
+        ? 'jeszcze nie ma'
+        : '$count ${plural(count, 'grupa', 'grupy', 'grup')}';
     return Semantics(
       button: true,
-      // Commas for the reader, as the meeting's row on the list (lista-osob.md #LO6).
-      label: [person.fullName.trim(), ...parts, if (twin) twinLine].join(', '),
+      label: 'Grupy, $aside',
       excludeSemantics: true,
       onTap: onTap,
       child: InkWell(
         onTap: onTap,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 64),
+          constraints: const BoxConstraints(minHeight: 56),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            // The header's own 16 dp stand around it already.
+            padding: const EdgeInsets.symmetric(vertical: 8),
             child: Row(
               children: [
-                InitialDisc(id: person.id, text: person.firstName, size: 40),
+                SizedBox(
+                  width: 40,
+                  child: Icon(Icons.groups_rounded, color: p.textMuted),
+                ),
                 const SizedBox(width: 14),
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        person.fullName.trim(),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodyLarge?.copyWith(
-                          fontWeight: FontWeight.w700,
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        const TextSpan(text: 'Grupy'),
+                        TextSpan(
+                          text: '  $aside',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: p.textMuted,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
-                      ),
-                      Text(
-                        aside,
-                        maxLines: large ? 2 : 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: small,
-                      ),
-                      if (twin)
-                        Row(
-                          children: [
-                            Icon(
-                              Icons.info_rounded,
-                              size: 16,
-                              color: p.textMuted,
-                            ),
-                            const SizedBox(width: 4),
-                            Expanded(child: Text(twinLine, style: small)),
-                          ],
-                        ),
-                    ],
+                      ],
+                    ),
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
+                Icon(Icons.chevron_right_rounded, color: p.textMuted),
               ],
             ),
           ),

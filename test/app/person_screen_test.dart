@@ -51,6 +51,8 @@ void main() {
               Scaffold(appBar: AppBar(), body: Text('osoba $p')),
           twinsScreen: (_) =>
               Scaffold(appBar: AppBar(), body: const Text('bliźniacy')),
+          groupScreen: (g) =>
+              Scaffold(appBar: AppBar(), body: Text('grupa $g')),
         ),
       ),
     );
@@ -129,15 +131,21 @@ void main() {
     );
 
     testWidgets(
-      'a person written down nowhere: the quiet states, no pair, no groups',
+      'a person written down nowhere: the quiet states — from ISSUE-013 (R-h) "Bez pary." and "W żadnej grupie." '
+      'with their actions',
       (tester) async {
         await openPerson(tester, P.zartomir);
         expect(find.text('Jeszcze bez spotkań.'), findsOneWidget);
         expect(node('Urodziny: nie wpisane'), findsOneWidget);
         expect(find.text('Dodaj'), findsOneWidget);
         expect(find.text('Bez ksywki.'), findsOneWidget);
-        expect(find.text('Para'), findsNothing);
-        expect(find.text('Grupy'), findsNothing);
+        expect(find.text('Para'), findsOneWidget);
+        expect(find.text('Bez pary.'), findsOneWidget);
+        expect(find.text('Połącz w${nb}parę'), findsOneWidget);
+        expect(find.text('Rozłącz parę'), findsNothing);
+        expect(find.text('Grupy'), findsOneWidget);
+        expect(find.text('W$nbżadnej grupie.'), findsOneWidget);
+        expect(find.text('Zmień grupy'), findsOneWidget);
         final SemanticsData row = tester
             .getSemantics(node('Jeszcze bez spotkań.'))
             .getSemanticsData();
@@ -752,6 +760,313 @@ void main() {
         expect(find.text('otwórz'), findsOneWidget);
       },
     );
+  });
+
+  group('ISSUE-013: the pair (#R7, #R13–#R15) and the groups (#R8, #R16)', () {
+    /// A made-up meeting up to today with [people] — "Najczęściej razem" counts it.
+    Future<void> together(WidgetTester tester, int id, List<int> people) =>
+        tester.runAsync(() async {
+          await db
+              .into(db.meetings)
+              .insert(
+                MeetingsCompanion.insert(
+                  id: Value(id),
+                  name: 'Wymyślone $id',
+                  day: '2026-12-01',
+                  weight: 3,
+                  createdAt: DateTime.utc(2026),
+                  updatedAt: DateTime.utc(2026),
+                ),
+              );
+          for (int i = 0; i < people.length; i++) {
+            await db
+                .into(db.meetingPersons)
+                .insert(
+                  MeetingPersonsCompanion.insert(
+                    meetingId: id,
+                    personId: people[i],
+                    position: i,
+                  ),
+                );
+          }
+        });
+
+    testWidgets(
+      'condition 1, "Połącz w parę" (#R15): "Najczęściej razem" with the meetings together; a tap links — '
+      '"Połączono w parę: …" → "Cofnij" → the fingerprint of before',
+      (tester) async {
+        await together(tester, 101, [P.zartomir, P.lzyna, P.testyna]);
+        await together(tester, 102, [P.zartomir, P.lzyna]);
+        await together(tester, 103, [P.zartomir, P.testynaZ]);
+        await openPerson(tester, P.zartomir);
+        final String before = (await tester.runAsync(() => fingerprintOf(db)))!;
+        await tapAndSettle(tester, find.text('Połącz w${nb}parę'));
+        await until(
+          tester,
+          () => textsOnScreen().contains('Najczęściej razem'),
+        );
+        await tester.pumpAndSettle();
+        // Testyna is in a pair: not a candidate.
+        final Finder lzyna = node('Łżyna Zmyślona, 2${nb}spotkania razem');
+        final Finder zmyslska = node('Testyna Zmyślska, 1${nb}spotkanie razem');
+        expect(lzyna, findsOneWidget);
+        expect(zmyslska, findsOneWidget);
+        expect(
+          tester.getTopLeft(lzyna).dy,
+          lessThan(tester.getTopLeft(zmyslska).dy),
+        );
+        expect(
+          inSheet(find.textContaining('Testyna Wymyślińska')),
+          findsNothing,
+        );
+        await tester.tap(lzyna);
+        await until(
+          tester,
+          () =>
+              textsOnScreen().contains('Połączono w${nb}parę: Łżyna Zmyślona.'),
+        );
+        await tester.pumpAndSettle();
+        expect(node('Para: Łżyna Zmyślona'), findsOneWidget);
+        expect(find.text('Rozłącz parę'), findsOneWidget);
+        final Map<String, Object?> pair = (await tester.runAsync(
+          () => rows(db, 'SELECT * FROM pairs WHERE person_b_id = ?', [
+            P.zartomir,
+          ]),
+        ))!.single;
+        expect(pair['person_a_id'], P.lzyna);
+        await tester.tap(find.text('Cofnij'));
+        await until(tester, () => textsOnScreen().contains('Bez pary.'));
+        expect(await tester.runAsync(() => fingerprintOf(db)), before);
+      },
+    );
+
+    testWidgets(
+      '#R15 without anyone to suggest: the field is active; the search is alphabetical and a person in a pair stands '
+      'without an action, saying with whom (R-j)',
+      (tester) async {
+        await openPerson(tester, P.zartomir);
+        await tapAndSettle(tester, find.text('Połącz w${nb}parę'));
+        await settleIo(tester);
+        await tester.pumpAndSettle();
+        expect(find.text('Najczęściej razem'), findsNothing);
+        expect(
+          tester
+              .widget<EditableText>(inSheet(find.byType(EditableText)))
+              .focusNode
+              .hasFocus,
+          isTrue,
+        );
+        await tester.enterText(inSheet(find.byType(TextField)), 'testyna');
+        await tester.pumpAndSettle();
+        final Finder paired = node(
+          'Testyna Wymyślińska, jest już w${nb}parze: Przykładek Zmyślony',
+        );
+        final Finder free = find.bySemanticsLabel(
+          RegExp(r'^Testyna Zmyślska, '),
+        );
+        expect(paired, findsOneWidget);
+        expect(free, findsOneWidget);
+        expect(
+          tester
+              .getSemantics(paired)
+              .getSemanticsData()
+              .hasAction(SemanticsAction.tap),
+          isFalse,
+        );
+        expect(
+          tester
+              .getSemantics(free)
+              .getSemanticsData()
+              .hasAction(SemanticsAction.tap),
+          isTrue,
+        );
+        expect(
+          tester.getTopLeft(paired).dy,
+          lessThan(tester.getTopLeft(free).dy),
+          reason: 'Wymyślińska before Zmyślska',
+        );
+        final String before = (await tester.runAsync(() => fingerprintOf(db)))!;
+        await tester.tap(paired);
+        await tester.pumpAndSettle();
+        expect(await tester.runAsync(() => fingerprintOf(db)), before);
+        await tester.enterText(inSheet(find.byType(TextField)), 'xyz');
+        await tester.pumpAndSettle();
+        expect(
+          find.text(
+            'Nikt nie pasuje do „xyz”. Nową osobę dodasz na liście osób.',
+          ),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'condition 2, "Rozłącz parę" (#R13): "Zostaw" keeps it; "Rozłącz" → "Rozłączono parę." → "Cofnij" → the same '
+      'id, linked_at and fingerprint',
+      (tester) async {
+        await openPerson(tester, P.testyna);
+        final String before = (await tester.runAsync(() => fingerprintOf(db)))!;
+        await tapAndSettle(tester, find.text('Rozłącz parę'));
+        expect(find.text('Rozłączyć parę?'), findsOneWidget);
+        expect(
+          find.text(
+            'Testyna Wymyślińska i${nb}Przykładek Zmyślony nie będą już parą. Obie osoby i${nb}ich spotkania zostają.',
+          ),
+          findsOneWidget,
+        );
+        await tapAndSettle(tester, find.text('Zostaw'));
+        expect(await tester.runAsync(() => fingerprintOf(db)), before);
+        await tapAndSettle(tester, find.text('Rozłącz parę'));
+        await tester.tap(find.text('Rozłącz'));
+        await until(tester, () => textsOnScreen().contains('Rozłączono parę.'));
+        await tester.pumpAndSettle();
+        expect(find.text('Bez pary.'), findsOneWidget);
+        expect(
+          await tester.runAsync(() => rows(db, 'SELECT * FROM pairs')),
+          isEmpty,
+        );
+        await tester.tap(find.text('Cofnij'));
+        await until(
+          tester,
+          () => find
+              .bySemanticsLabel('Para: Przykładek Zmyślony')
+              .evaluate()
+              .isNotEmpty,
+        );
+        expect(await tester.runAsync(() => fingerprintOf(db)), before);
+      },
+    );
+
+    testWidgets(
+      'condition 6, #R8: a group row leads to the group; condition 4, "Zmień grupy" (#R16): tiles alphabetically, the '
+      'sentence, "Zapisano grupy." → "Cofnij" → the fingerprint of before',
+      (tester) async {
+        await tester.runAsync(() async {
+          await db
+              .into(db.friendGroups)
+              .insert(
+                FriendGroupsCompanion.insert(
+                  id: const Value(2),
+                  name: 'Ąbel zmyślony',
+                ),
+              );
+          await db
+              .into(db.groupMembers)
+              .insert(
+                GroupMembersCompanion.insert(
+                  groupId: 2,
+                  personId: P.lzyna,
+                  position: 0,
+                ),
+              );
+        });
+        await openPerson(tester, P.testyna);
+        final String before = (await tester.runAsync(() => fingerprintOf(db)))!;
+        final Finder paczka = node('Zmyślona paczka, 2${nb}osoby');
+        await tapAndSettle(tester, paczka);
+        expect(find.text('grupa $paczkaId'), findsOneWidget);
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        await tapAndSettle(tester, find.text('Zmień grupy'));
+        expect(inSheet(find.text('Grupy')), findsOneWidget);
+        expect(lip(tester, 'Zapisz grupy').onPressed, isNull);
+        // The reading order of the wrapped tiles: the row first, then the place in it.
+        double order(String text) {
+          final Offset o = tester.getTopLeft(inSheet(find.text(text)));
+          return o.dy * 10000 + o.dx;
+        }
+
+        expect(
+          order('Ąbel zmyślony'),
+          lessThan(order('Zmyślona paczka')),
+          reason: 'alphabetical, Ą after A — before Z',
+        );
+        await tapAndSettle(tester, inSheet(find.text('Ąbel zmyślony')));
+        await tapAndSettle(tester, inSheet(find.text('Zmyślona paczka')));
+        expect(node('Ąbel zmyślony, dołączy po zapisie'), findsOneWidget);
+        expect(node('Zmyślona paczka, odejdzie po zapisie'), findsOneWidget);
+        expect(
+          find.text('Dołączy do 1${nb}grupy · odejdzie z${nb}1'),
+          findsOneWidget,
+        );
+        await tester.tap(findButton('Zapisz grupy'));
+        await until(tester, () => textsOnScreen().contains('Zapisano grupy.'));
+        await tester.pumpAndSettle();
+        expect(node('Ąbel zmyślony, 2${nb}osoby'), findsOneWidget);
+        final List<Map<String, Object?>> abel = (await tester.runAsync(
+          () => rows(
+            db,
+            'SELECT person_id, position FROM group_members WHERE group_id = 2 ORDER BY position',
+          ),
+        ))!;
+        expect(
+          [for (final r in abel) (r['person_id'], r['position'])],
+          [(P.lzyna, 0), (P.testyna, 1)],
+        );
+        await tester.tap(find.text('Cofnij'));
+        await until(
+          tester,
+          () => find
+              .bySemanticsLabel('Zmyślona paczka, 2${nb}osoby')
+              .evaluate()
+              .isNotEmpty,
+        );
+        expect(await tester.runAsync(() => fingerprintOf(db)), before);
+      },
+    );
+
+    testWidgets('#R16 with no group in the journal: the sentence, no button', (
+      tester,
+    ) async {
+      await tester.runAsync(() async {
+        await db.delete(db.groupMembers).go();
+        await db.delete(db.friendGroups).go();
+      });
+      await openPerson(tester, P.zartomir);
+      await tapAndSettle(tester, find.text('Zmień grupy'));
+      await settleIo(tester);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Jeszcze nie ma grup. Założysz je w$nb„Osoby” → „Grupy”.'),
+        findsOneWidget,
+      );
+      expect(findButton('Zapisz grupy'), findsNothing);
+    });
+
+    for (final (String name, ThemeData theme) in [
+      ('light', FriendsheetTheme.light),
+      ('dark', FriendsheetTheme.dark),
+    ]) {
+      testWidgets(
+        'condition 9, $name: the sheets "Połącz w parę" and "Grupy" — targets, labels, contrast',
+        (tester) async {
+          final SemanticsHandle semantics = tester.ensureSemantics();
+          await together(tester, 101, [P.zartomir, P.lzyna]);
+          await openPerson(tester, P.zartomir, theme: theme);
+          await tapAndSettle(tester, find.text('Połącz w${nb}parę'));
+          await until(
+            tester,
+            () => textsOnScreen().contains('Najczęściej razem'),
+          );
+          await tester.pumpAndSettle();
+          await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+          await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+          await expectLater(tester, meetsGuideline(textContrastGuideline));
+          await tester.enterText(inSheet(find.byType(TextField)), 'testyna');
+          await tester.pumpAndSettle();
+          await expectLater(tester, meetsGuideline(textContrastGuideline));
+          await openPerson(tester, P.testyna, theme: theme);
+          await tapAndSettle(tester, find.text('Zmień grupy'));
+          await settleIo(tester);
+          await tester.pumpAndSettle();
+          await tapAndSettle(tester, inSheet(find.text('Zmyślona paczka')));
+          await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+          await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+          await expectLater(tester, meetsGuideline(textContrastGuideline));
+          semantics.dispose();
+        },
+      );
+    }
   });
 
   group('condition 11: touch, contrast, dark, 200 %', () {

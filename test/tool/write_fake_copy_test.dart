@@ -94,7 +94,7 @@ void main() {
         11,
       ); // ISSUE-012: two twins without a nickname and one written down nowhere
       expect(inFile['pary'], 1);
-      expect(inFile['grupy'], 1);
+      expect(inFile['grupy'], 2); // ISSUE-013: a second group
       expect(inFile['spotkania bez uczestników'], 0);
       expect(
         await compareWithCopy(
@@ -112,7 +112,7 @@ void main() {
       );
     });
 
-    test('people, nicknames and the group start with a made-up stem', () {
+    test('people, nicknames and the groups start with a made-up stem', () {
       final Map<String, Object?> collections =
           (tool.showcaseFakeCopy()['user']!
                   as Map<String, Object?>)['collections']!
@@ -135,8 +135,8 @@ void main() {
       }
       expect(
         texts.length,
-        11 * 2 + 2 + 1,
-      ); // ISSUE-012: 11 people, two nicknames, one group
+        11 * 2 + 2 + 2,
+      ); // ISSUE-012: 11 people, two nicknames; ISSUE-013: two groups
       for (final String t in texts) {
         expect(
           _stems.any(t.startsWith),

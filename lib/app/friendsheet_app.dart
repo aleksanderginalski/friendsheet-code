@@ -11,6 +11,8 @@ import '../data/data_location.dart';
 import '../data/database.dart';
 import '../import/copy_documents.dart';
 import 'data_state_screen.dart';
+import 'group_screen.dart';
+import 'groups_screen.dart';
 import 'meeting_screen.dart';
 import 'new_meeting_screen.dart';
 import 'person_meetings_screen.dart';
@@ -111,7 +113,8 @@ class _FriendsheetAppState extends State<FriendsheetApp> {
   }
 
   // The screens that lead to each other — a meeting to its people, a person to their meetings, pair and twins
-  // (ISSUE-012) — are built by methods, so each can reach the others.
+  // (ISSUE-012), a person to their groups and a group to its people (ISSUE-013) — are built by methods, so each can
+  // reach the others.
 
   Widget _meetingScreen(int id) => MeetingScreen(
     database: _database,
@@ -131,13 +134,24 @@ class _FriendsheetAppState extends State<FriendsheetApp> {
     ),
     personScreen: _personScreen,
     twinsScreen: (_) => _personsScreen(twinsOnly: true),
+    groupScreen: _groupScreen,
   );
 
   Widget _personsScreen({bool twinsOnly = false}) => PersonsScreen(
     database: _database,
     personScreen: _personScreen,
+    groupsScreen: (_) => _groupsScreen(),
     twinsOnly: twinsOnly,
   );
+
+  Widget _groupScreen(int id) => GroupScreen(
+    database: _database,
+    groupId: id,
+    personScreen: _personScreen,
+  );
+
+  Widget _groupsScreen() =>
+      GroupsScreen(database: _database, groupScreen: _groupScreen);
 
   @override
   Widget build(BuildContext context) {

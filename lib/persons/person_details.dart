@@ -5,7 +5,8 @@ import '../meetings/search.dart';
 import 'person_rules.dart';
 
 // One person (ISSUE-012; vault 05_DESIGN/osoba.md): who they are, how much the journal holds of them, their birthday,
-// nicknames, pair and groups (D4 = G1: shown, not changed — ISSUE-013 changes them).
+// nicknames, pair and groups (ISSUE-013 changes the last two — pair_writer.dart, groups/group_writer.dart), and who
+// they could be linked with.
 
 /// A group the person is in, as their screen lists it (osoba.md R8).
 class PersonGroup {
@@ -55,8 +56,12 @@ class PersonDetails {
     required this.groups,
     required this.twins,
     required this.links,
+    this.pairId,
     this.sameNameCount = 0,
   });
+
+  /// The row of their pair — "Rozłącz parę" unlinks it (osoba.md #R7, ISSUE-013).
+  final int? pairId;
 
   /// How many others have the same first and last name, with a nickname or without — deleting the last nickname warns
   /// then (osoba.md #R13).
@@ -209,11 +214,69 @@ Future<PersonDetails?> readPerson(
     firstDay: meetings.readNullable<String>('first_day'),
     lastSeenDay: meetings.readNullable<String>('last_seen'),
     partner: partner,
+    pairId: pair?.id,
     groups: groups,
     twins: twins,
     sameNameCount: sameName.length,
     links: await readPersonLinks(db, id),
   );
+}
+
+/// Someone the person could be linked with (osoba.md #R15, R-i): how many meetings — up to today — the two were at
+/// together, and the latest of them.
+class PairCandidate {
+  const PairCandidate({
+    required this.personId,
+    required this.together,
+    required this.lastTogetherDay,
+  });
+
+  final int personId;
+  final int together;
+  final String lastTogetherDay;
+}
+
+/// "Najczęściej razem" (osoba.md #R15): up to [limit] people without a pair — in neither column of `pairs` — other than
+/// [personId], who were at a meeting with them up to [today]; the most meetings together first, on a tie the fresher
+/// one. A planned meeting does not count. One query over `meeting_persons` (indexed by person).
+Future<List<PairCandidate>> pairCandidates(
+  FriendsheetDatabase db,
+  int personId, {
+  required String today,
+  int limit = 5,
+}) async => [
+  for (final QueryRow r
+      in await db
+          .customSelect(
+            'SELECT o.person_id AS id, COUNT(*) AS n, MAX(m.day) AS last_day '
+            'FROM meeting_persons me '
+            'JOIN meeting_persons o ON o.meeting_id = me.meeting_id AND o.person_id <> me.person_id '
+            'JOIN meetings m ON m.id = me.meeting_id '
+            'WHERE me.person_id = ?1 AND m.day <= ?2 AND NOT EXISTS ('
+            'SELECT 1 FROM pairs p WHERE p.person_a_id = o.person_id OR p.person_b_id = o.person_id) '
+            'GROUP BY o.person_id ORDER BY n DESC, last_day DESC, o.person_id LIMIT ?3',
+            variables: [
+              Variable<int>(personId),
+              Variable<String>(today),
+              Variable<int>(limit),
+            ],
+          )
+          .get())
+    PairCandidate(
+      personId: r.read<int>('id'),
+      together: r.read<int>('n'),
+      lastTogetherDay: r.read<String>('last_day'),
+    ),
+];
+
+/// Everyone in a pair → the other person of it, for the search of #R15 ("w parze: …", R-j).
+Future<Map<int, int>> readPartners(FriendsheetDatabase db) async {
+  final Map<int, int> partners = {};
+  for (final Pair p in await db.select(db.pairs).get()) {
+    partners[p.personAId] = p.personBId;
+    partners[p.personBId] = p.personAId;
+  }
+  return partners;
 }
 
 /// Where person [id] is written down besides their own rows (their nicknames).

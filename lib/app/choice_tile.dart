@@ -24,11 +24,16 @@ class ChoiceTile extends StatelessWidget {
     this.tapHint,
     this.selectedIcon = Icons.check_circle_rounded,
     this.compact = false,
+    this.maxLines = 1,
   });
 
   /// A tile of a grid — a month or a day of the birthday's sheet (osoba.md #R11, ISSUE-012): it fills its cell, the
   /// label stands in the middle and the ✓ is small, so "mar ✓" fits a cell of about 51 dp.
   final bool compact;
+
+  /// Lines the label may take — 2 in the sheets of a group's people and a person's groups (grupa.md #G9, osoba.md #R16;
+  /// przegląd `ui` 2026-12-17: at 200 % two full names cut to one line looked the same).
+  final int maxLines;
 
   final String label;
   final VoidCallback? onTap;
@@ -115,7 +120,7 @@ class ChoiceTile extends StatelessWidget {
                     label,
                     semanticsLabel: semanticsLabel,
                     overflow: TextOverflow.ellipsis,
-                    maxLines: 1,
+                    maxLines: maxLines,
                   ),
                 ),
                 if (trailing != null) ...[
@@ -245,7 +250,8 @@ class InitialDisc extends StatelessWidget {
   }
 }
 
-/// A disc with a white icon — a group until its own icons come (ISSUE-014).
+/// A disc with a white icon — a group until its own icons come (ISSUE-014). The icon keeps the proportion of the 28 dp
+/// disc (16 dp) on the 40 dp disc of the list of groups and the 56 dp one of a group's screen (ISSUE-013).
 class IconDisc extends StatelessWidget {
   const IconDisc({
     super.key,
@@ -266,7 +272,7 @@ class IconDisc extends StatelessWidget {
       color: FriendsheetPalette.discOf(id),
       shape: BoxShape.circle,
     ),
-    child: Icon(icon, size: 16, color: Colors.white),
+    child: Icon(icon, size: size * 16 / 28, color: Colors.white),
   );
 }
 

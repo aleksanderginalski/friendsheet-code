@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../data/database.dart';
 import '../meetings/meeting_details.dart';
@@ -13,7 +12,9 @@ import 'choice_tile.dart';
 import 'lip_button.dart';
 import 'new_person_sheet.dart';
 import 'polish.dart';
+import 'suggestion_row.dart';
 import 'theme.dart';
+import 'utf16_limit.dart';
 import 'warning_box.dart';
 
 /// "Nowe spotkanie" (ISSUE-009; vault 05_DESIGN/nowe-spotkanie.md — the element numbers in comments are its #).
@@ -898,7 +899,7 @@ class _NewMeetingScreenState extends State<NewMeetingScreen> {
             ? personHint(person)
             : null;
         rows.add(
-          _SuggestionRow(
+          SuggestionRow(
             leading: InitialDisc(id: person.id, text: person.firstName),
             title: person.fullName,
             subtitle: aside,
@@ -917,7 +918,7 @@ class _NewMeetingScreenState extends State<NewMeetingScreen> {
           if (other == null) continue;
           pairsShown.add(pair.id);
           rows.add(
-            _SuggestionRow(
+            SuggestionRow(
               leading: OverlappingDiscs(
                 ring: p.background,
                 discs: [
@@ -936,7 +937,7 @@ class _NewMeetingScreenState extends State<NewMeetingScreen> {
       }
       for (final GroupOption g in searchGroups(_data.groups, q, chosen)) {
         rows.add(
-          _SuggestionRow(
+          SuggestionRow(
             leading: IconDisc(id: g.id, icon: Icons.groups_rounded),
             title: g.name,
             subtitle:
@@ -948,7 +949,7 @@ class _NewMeetingScreenState extends State<NewMeetingScreen> {
         );
       }
       rows.add(
-        _SuggestionRow(
+        SuggestionRow(
           leading: Icon(Icons.person_add_rounded, color: p.primary),
           title: 'Dodaj „${q.trim()}” jako nową osobę',
           accent: true,
@@ -1133,21 +1134,21 @@ class _NewMeetingScreenState extends State<NewMeetingScreen> {
               q,
               chosen,
             ))
-              _SuggestionRow(
+              SuggestionRow(
                 leading: InitialDisc(id: activity.id, text: activity.name),
                 title: activity.name,
                 subtitle: activity.parentName,
                 onTap: () => _addActivity(activity),
               ),
             if (exact == null)
-              _SuggestionRow(
+              SuggestionRow(
                 leading: Icon(Icons.add_circle_rounded, color: p.primary),
                 title: 'Dodaj „${q.trim()}” jako nową aktywność',
                 accent: true,
                 onTap: _newActivity,
               )
             else if (chosen.contains(exact.id))
-              _SuggestionRow(
+              SuggestionRow(
                 leading: Icon(Icons.check_rounded, color: p.textMuted),
                 title: '„${exact.name}” jest już wśród wybranych',
                 onTap: null,
@@ -1193,7 +1194,7 @@ class _NewMeetingScreenState extends State<NewMeetingScreen> {
       textInputAction: TextInputAction.next,
       minLines: 1,
       maxLines: 2,
-      inputFormatters: const [_Utf16LengthLimit(meetingNameMaxLength)],
+      inputFormatters: const [Utf16LengthLimit(meetingNameMaxLength)],
       // The message under the field stays above the keyboard (ISSUE-008 review).
       scrollPadding: const EdgeInsets.fromLTRB(20, 20, 20, 72),
       decoration: InputDecoration(
@@ -1435,122 +1436,3 @@ class _NewMeetingScreenState extends State<NewMeetingScreen> {
 
 String _capitalised(String text) =>
     text.isEmpty ? text : text[0].toUpperCase() + text.substring(1);
-
-/// The name's limit counted like the import and the first version — UTF-16 code units — so a name the screen takes is
-/// one the write path takes (Flutter's own limit counts characters, and an emoji is two units).
-class _Utf16LengthLimit extends TextInputFormatter {
-  const _Utf16LengthLimit(this.max);
-
-  final int max;
-
-  @override
-  TextEditingValue formatEditUpdate(
-    TextEditingValue oldValue,
-    TextEditingValue newValue,
-  ) => newValue.text.length <= max ? newValue : oldValue;
-}
-
-/// A suggestion under a field (#6b, #9): 56 dp, the light press of rows, and a keyboard focus frame 3 dp in the text's
-/// colour, 2 dp inside the edge (style.md → Spacing and shapes).
-class _SuggestionRow extends StatefulWidget {
-  const _SuggestionRow({
-    required this.leading,
-    required this.title,
-    required this.onTap,
-    this.subtitle,
-    this.accent = false,
-    this.semanticsLabel,
-  });
-
-  final Widget leading;
-  final String title;
-  final String? subtitle;
-  final VoidCallback? onTap;
-  final bool accent;
-  final String? semanticsLabel;
-
-  @override
-  State<_SuggestionRow> createState() => _SuggestionRowState();
-}
-
-class _SuggestionRowState extends State<_SuggestionRow> {
-  bool _focused = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final FriendsheetPalette p = FriendsheetPalette.of(context);
-    final String? subtitle = widget.subtitle;
-    return MergeSemantics(
-      child: Semantics(
-        button: widget.onTap != null,
-        label: widget.semanticsLabel,
-        child: InkWell(
-          onTap: widget.onTap,
-          onFocusChange: (f) => setState(() => _focused = f),
-          borderRadius: BorderRadius.circular(12),
-          child: Padding(
-            padding: const EdgeInsets.all(2),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(10),
-                border: _focused ? Border.all(color: p.text, width: 3) : null,
-              ),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 52),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 4,
-                  ),
-                  child: Row(
-                    children: [
-                      SizedBox(
-                        width: 48,
-                        child: Center(
-                          child: ExcludeSemantics(child: widget.leading),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        // With its own label (a pair, a group), the row says that instead of the visible words.
-                        child: ExcludeSemantics(
-                          excluding: widget.semanticsLabel != null,
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                widget.title,
-                                style: theme.textTheme.bodyLarge?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                  color: widget.onTap == null
-                                      ? p.textMuted
-                                      : widget.accent
-                                      ? p.primary
-                                      : p.text,
-                                ),
-                              ),
-                              if (subtitle != null)
-                                Text(
-                                  subtitle,
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: p.textMuted,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}

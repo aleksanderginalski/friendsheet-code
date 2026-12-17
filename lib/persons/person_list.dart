@@ -14,6 +14,7 @@ class PersonListData {
   PersonListData({
     required Iterable<PersonOption> people,
     required this.meetingsOf,
+    this.groupCount = 0,
   }) : people = alphabetical(people) {
     twins = twinsWithoutNickname(this.people);
     twinIds = {
@@ -24,6 +25,9 @@ class PersonListData {
 
   /// Every person in the list's order (LO-c).
   final List<PersonOption> people;
+
+  /// How many groups the journal has — the row "Grupy" over the list (lista-osob.md #LO2a, ISSUE-013).
+  final int groupCount;
 
   /// How many meetings each person was at (planned ones too).
   final Map<int, int> meetingsOf;
@@ -52,5 +56,10 @@ Future<PersonListData> readPersonList(
   return PersonListData(
     people: await readPeople(db, today: today),
     meetingsOf: meetingsOf,
+    groupCount:
+        (await db
+                .customSelect('SELECT COUNT(*) AS n FROM friend_groups')
+                .getSingle())
+            .read<int>('n'),
   );
 }

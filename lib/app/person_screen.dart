@@ -4,10 +4,15 @@ import 'package:flutter/material.dart';
 
 import '../data/database.dart';
 import '../meetings/meeting_rules.dart';
+import '../meetings/search.dart';
+import '../persons/pair_writer.dart';
 import '../persons/person_details.dart';
 import '../persons/person_rules.dart';
 import '../persons/person_writer.dart';
 import 'choice_tile.dart';
+import 'group_screen.dart';
+import 'group_sheets.dart';
+import 'pair_sheet.dart';
 import 'person_sheets.dart';
 import 'polish.dart';
 import 'switch_reminder.dart';
@@ -46,7 +51,7 @@ void showPersonUndoBar(
 );
 
 /// One person (ISSUE-012; vault 05_DESIGN/osoba.md — the element numbers in comments are its #): who they are, the
-/// meetings together, the birthday, nicknames, pair and groups (D4 = G1, shown only). "Popraw" corrects the name, a
+/// meetings together, the birthday, nicknames, pair and groups (ISSUE-013: linked, unlinked, the groups changed). "Popraw" corrects the name, a
 /// birthday or a nickname opens its sheet (person_sheets.dart), ⋮ deletes a person written down nowhere (D1 = b).
 class PersonScreen extends StatefulWidget {
   const PersonScreen({
@@ -56,6 +61,7 @@ class PersonScreen extends StatefulWidget {
     this.meetingsScreen,
     this.personScreen,
     this.twinsScreen,
+    this.groupScreen,
     this.clock = DateTime.now,
   });
 
@@ -70,6 +76,9 @@ class PersonScreen extends StatefulWidget {
 
   /// The list of people with the filter "Bez ksywki" (#R3 with three or more twins).
   final WidgetBuilder? twinsScreen;
+
+  /// A group's screen (#R8); it may hand back [GroupDeleted].
+  final Widget Function(int groupId)? groupScreen;
 
   final DateTime Function() clock;
 
@@ -120,6 +129,8 @@ class _PersonScreenState extends State<PersonScreen> {
         result,
         onRestored: _reload,
       );
+    } else if (result is GroupDeleted) {
+      showGroupUndoBar(messenger, widget.database, result, onRestored: _reload);
     }
   }
 
@@ -300,6 +311,7 @@ class _PersonScreenState extends State<PersonScreen> {
     final String? seen = d.lastSeenDay;
     final Widget Function(int)? meetingsScreen = widget.meetingsScreen;
     final Widget Function(int)? personScreen = widget.personScreen;
+    final Widget Function(int)? groupScreen = widget.groupScreen;
     return SafeArea(
       top: false,
       child: ListView(
@@ -468,74 +480,185 @@ class _PersonScreenState extends State<PersonScreen> {
               ),
             ),
           ),
-          // #R7 (D4 = G1)
+          // #R7 (R-h): always, with its action.
+          _section(context, 'Para'),
           if (d.partner case final partner?) ...[
-            _section(context, 'Para'),
             _InfoRow(
               leading: InitialDisc(id: partner.id, text: partner.firstName),
-              semanticsLabel: 'Para: ${partner.fullName}',
+              semanticsLabel: 'Para: ${partner.fullName.trim()}',
               tapHint: 'pokazać osobę',
               onTap: personScreen == null || _busy
                   ? null
                   : () => unawaited(_push(personScreen(partner.id))),
               lines: [
                 Text(
-                  partner.fullName,
+                  partner.fullName.trim(),
                   style: theme.textTheme.bodyLarge?.copyWith(color: p.text),
                 ),
               ],
             ),
+            _action(
+              icon: Icons.link_off_rounded,
+              label: 'Rozłącz parę',
+              onPressed: () => unawaited(_unlink(d, partner)),
+            ),
+          ] else ...[
+            _quietLine(context, 'Bez pary.'),
+            _action(
+              icon: Icons.link_rounded,
+              label: 'Połącz w\u00a0parę',
+              onPressed: () => unawaited(_link(d)),
+            ),
           ],
-          // #R8 (D4 = G1): not tappable — a group's screen is ISSUE-013's.
-          if (d.groups.isNotEmpty) ...[
-            _section(context, 'Grupy'),
+          // #R8 (R-h): always; a row opens the group.
+          _section(context, 'Grupy'),
+          if (d.groups.isEmpty)
+            _quietLine(context, 'W\u00a0żadnej grupie.')
+          else
             for (final PersonGroup g in d.groups)
-              ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 40),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 4,
-                  ),
-                  child: Row(
-                    children: [
-                      // In the 40 dp column of #R4-#R7, so the names line up (przegląd `ui` 2026-12-17).
-                      SizedBox(
-                        width: 40,
-                        child: Center(
-                          child: ExcludeSemantics(
-                            child: IconDisc(
-                              id: g.id,
-                              icon: Icons.groups_rounded,
-                            ),
-                          ),
+              _InfoRow(
+                leading: IconDisc(id: g.id, icon: Icons.groups_rounded),
+                semanticsLabel: '${g.name.trim()}, ${membersText(g.members)}',
+                tapHint: 'pokazać grupę',
+                onTap: groupScreen == null || _busy
+                    ? null
+                    : () => unawaited(_push(groupScreen(g.id))),
+                lines: [
+                  Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(text: g.name.trim()),
+                        TextSpan(
+                          text: ' · ${membersText(g.members)}',
+                          style: muted,
                         ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text.rich(
-                          TextSpan(
-                            children: [
-                              TextSpan(text: g.name),
-                              TextSpan(
-                                text:
-                                    ' · ${g.members} ${plural(g.members, 'osoba', 'osoby', 'osób')}',
-                                style: muted,
-                              ),
-                            ],
-                          ),
-                          style: theme.textTheme.bodyLarge?.copyWith(
-                            color: p.text,
-                          ),
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
+                    style: theme.textTheme.bodyLarge?.copyWith(color: p.text),
                   ),
+                ],
+              ),
+          _action(
+            icon: Icons.group_add_rounded,
+            label: 'Zmień grupy',
+            onPressed: () => unawaited(
+              _groupsSheet(
+                showPersonGroupsSheet(
+                  context,
+                  database: widget.database,
+                  person: d,
                 ),
               ),
-          ],
+            ),
+          ),
         ],
       ),
+    );
+  }
+
+  /// "Bez pary.", "W żadnej grupie." (#R7, #R8) — as "Bez ksywki." of #R6.
+  Widget _quietLine(BuildContext context, String text) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+    child: Text(
+      text,
+      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+        color: FriendsheetPalette.of(context).textMuted,
+        fontWeight: FontWeight.w600,
+      ),
+    ),
+  );
+
+  /// A text button under a section — "Połącz w parę", "Rozłącz parę", "Zmień grupy".
+  Widget _action({
+    required IconData icon,
+    required String label,
+    required VoidCallback onPressed,
+  }) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 4),
+    child: Align(
+      alignment: Alignment.centerLeft,
+      child: TextButton.icon(
+        onPressed: _busy ? null : onPressed,
+        icon: Icon(icon, size: 20),
+        label: Text(label),
+      ),
+    ),
+  );
+
+  /// "Połącz w parę" (#R15): a tap of a person links; the bar offers "Cofnij" (#R14).
+  Future<void> _link(PersonDetails d) async {
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    final PairLinked? linked = await showPairSheet(
+      context,
+      database: widget.database,
+      person: d,
+      clock: widget.clock,
+    );
+    if (!mounted || linked == null) return;
+    _reload();
+    unawaited(
+      showRestoreBar(
+        messenger,
+        message: 'Połączono w\u00a0parę: ${linked.other}.',
+        restore: () => undoLinkPair(widget.database, linked.pair),
+        restored: 'Cofnięto połączenie.',
+        failed:
+            'Nie udało się cofnąć połączenia. Parę rozłączysz przyciskiem „Rozłącz parę”.',
+        onRestored: _reload,
+      ),
+    );
+  }
+
+  /// "Rozłącz parę" (#R13): the window, then the bar with "Cofnij" (#R14). Both people and their meetings stay.
+  Future<void> _unlink(PersonDetails d, PersonOption partner) async {
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    final int? pairId = d.pairId;
+    if (pairId == null) return;
+    final bool sure = await askSure(
+      context,
+      'Rozłączyć parę?',
+      '${d.fullName.trim()} i ${partner.fullName.trim()} nie będą już parą. Obie osoby i ich spotkania zostają.',
+      action: 'Rozłącz',
+    );
+    if (!sure || !mounted || _busy) return;
+    setState(() => _busy = true);
+    final PairSnapshot taken;
+    try {
+      taken = await unlinkPair(widget.database, pairId);
+    } on Object {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      unawaited(showInfoBar(messenger, 'Nie rozłączono. Spróbuj jeszcze raz.'));
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _busy = false);
+    _reload();
+    unawaited(
+      showRestoreBar(
+        messenger,
+        message: 'Rozłączono parę.',
+        restore: () => restorePair(widget.database, taken),
+        restored: 'Przywrócono parę.',
+        failed:
+            'Nie udało się przywrócić pary. Jest w kopii: ⋮ → Odtwórz z kopii.',
+        onRestored: _reload,
+      ),
+    );
+  }
+
+  /// "Zapisz grupy" (#R16): the bar with "Cofnij" (#R14).
+  Future<void> _groupsSheet(Future<GroupSheetResult?> sheet) async {
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    final GroupSheetResult? result = await sheet;
+    if (!mounted || result is! MembersSaved) return;
+    _reload();
+    showMembersUndoBar(
+      messenger,
+      widget.database,
+      result.snapshot,
+      ofPerson: true,
+      onRestored: _reload,
     );
   }
 

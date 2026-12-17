@@ -82,22 +82,34 @@ Future<PersonSheetResult?> showRenameSheet(
   _RenameSheet(database: database, person: person, clock: clock),
 );
 
-/// The frame of the three sheets: the title with "Zamknij", the person it is about, the content scrolling inside, and
-/// the save button with the error under it — kept above the keyboard.
-class _SheetFrame extends StatelessWidget {
-  const _SheetFrame({
+/// The frame of the sheets of a person and a group (ISSUE-012, ISSUE-013): the title with "Zamknij", what it is about,
+/// [top] standing still, the content scrolling inside, and the save button with the error under it — kept above the
+/// keyboard.
+class SheetFrame extends StatelessWidget {
+  const SheetFrame({
+    super.key,
     required this.title,
-    required this.about,
     required this.children,
-    required this.save,
+    this.about,
+    this.top,
+    this.save,
     this.failure,
+    this.scroll,
   });
 
   final String title;
-  final String about;
+  final String? about;
+
+  /// What stays put above the scrolling content — the field of "Skład grupy" (grupa.md #G9) and "Połącz w parę" (#R15).
+  final Widget? top;
   final List<Widget> children;
-  final Widget save;
+
+  /// The button at the bottom; a sheet that writes on a tap of a row (#R15) has none.
+  final Widget? save;
   final String? failure;
+
+  /// The scrolling content's controller — the tiles of "Skład grupy" scroll to a person just added.
+  final ScrollController? scroll;
 
   @override
   Widget build(BuildContext context) {
@@ -135,24 +147,29 @@ class _SheetFrame extends StatelessWidget {
                     ),
                   ],
                 ),
-                Text(
-                  about,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: p.textMuted,
-                    fontWeight: FontWeight.w600,
+                if (about case final String about)
+                  Text(
+                    about,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: p.textMuted,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                ),
                 const SizedBox(height: 10),
+                ?top,
                 Flexible(
                   child: SingleChildScrollView(
+                    controller: scroll,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: children,
                     ),
                   ),
                 ),
-                const SizedBox(height: 12),
-                save,
+                if (save case final Widget save) ...[
+                  const SizedBox(height: 12),
+                  save,
+                ],
                 if (failure != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 8),
@@ -175,8 +192,13 @@ class _SheetFrame extends StatelessWidget {
   }
 }
 
-/// The question before a deletion (R-f, P-i): "Zostaw" · "Usuń".
-Future<bool> _sure(BuildContext context, String title, String text) async =>
+/// The question before a deletion (R-f, P-i): "Zostaw" · "Usuń" — or [action] ("Rozłącz", osoba.md #R13).
+Future<bool> askSure(
+  BuildContext context,
+  String title,
+  String text, {
+  String action = 'Usuń',
+}) async =>
     await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -189,7 +211,7 @@ Future<bool> _sure(BuildContext context, String title, String text) async =>
           ),
           TextButton(
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Usuń'),
+            child: Text(action),
           ),
         ],
       ),
@@ -291,7 +313,7 @@ class _NicknameSheetState extends State<_NicknameSheet> {
   Future<void> _delete() async {
     final PersonDetails person = widget.person;
     final bool last = person.nicknames.length == 1 && person.sameNameCount > 0;
-    final bool sure = await _sure(
+    final bool sure = await askSure(
       context,
       'Usunąć ksywkę „${_stored!.trim()}”?',
       last
@@ -310,7 +332,7 @@ class _NicknameSheetState extends State<_NicknameSheet> {
   @override
   Widget build(BuildContext context) {
     final int? position = widget.position;
-    return _SheetFrame(
+    return SheetFrame(
       title: _editing ? 'Popraw ksywkę' : 'Dopisz ksywkę',
       about: widget.person.fullName,
       failure: _failure,
@@ -421,7 +443,7 @@ class _BirthdaySheetState extends State<_BirthdaySheet> {
 
   Future<void> _delete() async {
     final PersonDetails person = widget.person;
-    final bool sure = await _sure(
+    final bool sure = await askSure(
       context,
       'Usunąć urodziny?',
       'Data ${birthdayText(person.birthMonth!, person.birthDay!)} zniknie. Osoba zostaje.',
@@ -463,7 +485,7 @@ class _BirthdaySheetState extends State<_BirthdaySheet> {
         );
       },
     );
-    return _SheetFrame(
+    return SheetFrame(
       title: 'Urodziny',
       about: widget.person.fullName,
       failure: _failure,
@@ -659,7 +681,7 @@ class _RenameSheetState extends State<_RenameSheet> {
     final ThemeData theme = Theme.of(context);
     final FriendsheetPalette p = FriendsheetPalette.of(context);
     final PersonOption? twin = _twin;
-    return _SheetFrame(
+    return SheetFrame(
       title: 'Popraw osobę',
       about: widget.person.fullName,
       failure: _failure,

@@ -298,7 +298,8 @@ Map<String, Object?> fullSizeFakeCopy() {
 }
 
 /// A small made-up diary to show in the README screenshots (ISSUE-034, D2 = W2): 29 meetings, the last on 2026-12-14,
-/// a recurring board-game evening since 2024 for the search screenshot, eight people, one pair and one group.
+/// a recurring board-game evening since 2024 for the search screenshot, eight people, one pair and two groups
+/// (ISSUE-013). "Testowy Zmyślak" (6) has no pair and shares meetings with four others — "Najczęściej razem".
 /// Deterministic: every call gives the same tree.
 ///
 /// People and the group only from the made-up stems, like every other copy here. Meeting and activity names are
@@ -439,6 +440,14 @@ Map<String, Object?> showcaseFakeCopy() {
       'iconIdentifier': 'group_work',
       'personIds': [personId(1), personId(2), personId(4), personId(5)],
       'createdAt': instant(t0.add(const Duration(days: 5))),
+      'userId': fakeUserId,
+    }),
+    // ISSUE-013: a second group for the list of groups and the sheet of a person's groups; 4 is in both.
+    doc('$u/friend_groups/${groupId(2)}', {
+      'name': 'Zmyślona drużyna',
+      'iconIdentifier': 'sports_soccer',
+      'personIds': [personId(6), personId(4), personId(8)],
+      'createdAt': instant(t0.add(const Duration(days: 40))),
       'userId': fakeUserId,
     }),
   ];
