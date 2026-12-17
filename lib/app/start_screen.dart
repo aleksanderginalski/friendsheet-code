@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:drift/drift.dart' show TableUpdateQuery;
 import 'package:flutter/material.dart';
 
 import '../backup/backup_service.dart';
@@ -73,14 +74,25 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
   /// The search field has focus: "Nowe spotkanie" gives the keyboard its room (lista-spotkan.md #8).
   bool _searching = false;
 
+  /// Notes changed anywhere — "Cofnij" of a note pressed on the list after its meeting's screen closed (przegląd `ui`
+  /// ISSUE-011): the rows' "Dopisz" and "· 1 notatka" follow at once.
+  StreamSubscription<Object?>? _notesChanged;
+
   @override
   void initState() {
     super.initState();
+    final FriendsheetDatabase? db = widget.database;
+    if (db != null) {
+      _notesChanged = db
+          .tableUpdates(TableUpdateQuery.onAllTables([db.notes]))
+          .listen((_) => _reload());
+    }
     WidgetsBinding.instance.addObserver(this);
   }
 
   @override
   void dispose() {
+    unawaited(_notesChanged?.cancel());
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -198,6 +210,8 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
                     data: s?.list,
                     header: header,
                     onChanged: _reload,
+                    today: calendarDay(widget.clock()),
+                    clock: widget.clock,
                     onSearchFocus: (focused) =>
                         setState(() => _searching = focused),
                     openMeeting: (id) async => meeting == null

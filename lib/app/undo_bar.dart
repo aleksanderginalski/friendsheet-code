@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../data/database.dart';
 import '../meetings/deletion.dart';
+import '../meetings/notes.dart';
 import 'accessibility_time.dart';
 
 /// How long the bar with "Cofnij" stays (D3 = U1, stop #1 of ISSUE-010 — as Grobing's K2, "4 s").
@@ -21,6 +22,40 @@ Future<void> showUndoBar(
   required String message,
   required MeetingSnapshot snapshot,
   VoidCallback? onRestored,
+}) => _showUndo(
+  messenger,
+  message: message,
+  restore: () => restoreMeeting(database, snapshot),
+  restored: 'Przywrócono spotkanie.',
+  failed:
+      'Nie udało się przywrócić spotkania. Jest w kopii: ⋮ → Odtwórz z kopii.',
+  onRestored: onRestored,
+);
+
+/// The bar after a note was deleted (spotkanie.md #P8n, ISSUE-011 D3 = a): "Usunięto notatkę." and "Cofnij" — the same
+/// time and the same screen-reader rule as after a meeting; "Cofnij" puts the note back in its place.
+Future<void> showNoteUndoBar(
+  ScaffoldMessengerState messenger, {
+  required FriendsheetDatabase database,
+  required NoteSnapshot snapshot,
+  VoidCallback? onRestored,
+}) => _showUndo(
+  messenger,
+  message: 'Usunięto notatkę.',
+  restore: () => restoreNote(database, snapshot),
+  restored: 'Przywrócono notatkę.',
+  failed:
+      'Nie udało się przywrócić notatki. Jest w kopii: ⋮ → Odtwórz z kopii.',
+  onRestored: onRestored,
+);
+
+Future<void> _showUndo(
+  ScaffoldMessengerState messenger, {
+  required String message,
+  required Future<void> Function() restore,
+  required String restored,
+  required String failed,
+  VoidCallback? onRestored,
 }) async {
   final Duration time = await recommendedTimeout(undoBarTime);
   if (!messenger.mounted) return;
@@ -36,18 +71,17 @@ Future<void> showUndoBar(
           label: 'Cofnij',
           onPressed: () async {
             try {
-              await restoreMeeting(database, snapshot);
+              await restore();
             } on Object {
               if (!messenger.mounted) return;
               messenger.showSnackBar(
                 _bar(
                   messenger,
                   time: time,
-                  message:
-                      'Nie udało się przywrócić spotkania. Jest w kopii: ⋮ → Odtwórz z kopii.',
+                  message: failed,
                   action: SnackBarAction(label: 'OK', onPressed: () {}),
-                  // The only pointer to getting the meeting back: it stays until "OK" (spotkanie.md → States, przegląd
-                  // `ui` 2026-12-16; WCAG 2.2 SC 2.2.1).
+                  // The only pointer to getting it back: it stays until "OK" (spotkanie.md → States, przegląd `ui`
+                  // 2026-12-16; WCAG 2.2 SC 2.2.1).
                   persist: true,
                 ),
               );
@@ -59,7 +93,7 @@ Future<void> showUndoBar(
               _bar(
                 messenger,
                 time: const Duration(seconds: 2),
-                message: 'Przywrócono spotkanie.',
+                message: restored,
               ),
             );
           },
@@ -68,7 +102,7 @@ Future<void> showUndoBar(
     );
 }
 
-/// A bar without an action: "Zapisano zmiany.", "Nie usunięto spotkania. Spróbuj jeszcze raz."
+/// A bar without an action: "Zapisano zmiany.", "Zapisano notatkę.", "Nie usunięto spotkania. Spróbuj jeszcze raz."
 Future<void> showInfoBar(
   ScaffoldMessengerState messenger,
   String message,

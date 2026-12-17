@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 
 import '../data/database.dart';
+import 'meeting_rules.dart';
 import 'search.dart';
 import 'suggestions.dart';
 
@@ -34,6 +35,27 @@ class MeetingSummary {
 
   /// `YYYY-MM` — the month header the row stands under.
   String get month => day.substring(0, 7);
+}
+
+/// How many days a meeting without a note offers "Dopisz" on the start screen, today included (ISSUE-011, D4 = 7 —
+/// the author at stop #1, 2026-12-17).
+const int noteNudgeDays = 7;
+
+/// Whether [meeting] offers "Dopisz" on [today] (`YYYY-MM-DD`, lista-spotkan.md #6a, L-g): it has no note, and its day
+/// is from today − 6 to today. A planned meeting has not happened yet; an older one is written to from its screen —
+/// there is no list of the overdue.
+bool needsNote(MeetingSummary meeting, String today) {
+  if (meeting.noteCount > 0) return false;
+  final DateTime t = DateTime.utc(
+    int.parse(today.substring(0, 4)),
+    int.parse(today.substring(5, 7)),
+    int.parse(today.substring(8, 10)),
+  );
+  final String from = calendarDay(
+    t.subtract(const Duration(days: noteNudgeDays - 1)),
+  );
+  // `YYYY-MM-DD` compares as text in calendar order.
+  return meeting.day.compareTo(from) >= 0 && meeting.day.compareTo(today) <= 0;
 }
 
 /// Everything the list shows, read at once.

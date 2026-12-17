@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 
 import '../data/database.dart';
+import 'notes.dart';
 import 'search.dart';
 
 // One meeting as its screen shows it (ISSUE-010; vault 05_DESIGN/spotkanie.md) and as the edit mode of "Nowe
@@ -34,7 +35,7 @@ class MeetingDetails {
     required this.weight,
     required this.people,
     required this.activities,
-    required this.notes,
+    required this.storedNotes,
   });
 
   final int id;
@@ -50,8 +51,11 @@ class MeetingDetails {
   /// In the stored order, parents included.
   final List<StoredActivity> activities;
 
-  /// In the stored order.
-  final List<String> notes;
+  /// In the stored order, with their ids (a correction and a deletion go by them — ISSUE-011).
+  final List<StoredNote> storedNotes;
+
+  /// The notes' texts, in the stored order.
+  List<String> get notes => [for (final StoredNote n in storedNotes) n.content];
 
   /// What the screen shows of [activities]: a parent stored together with its own child is hidden — the first version
   /// stored it with each child and showed only the leaves (spotkanie.md #P5; nowe-spotkanie.md E4).
@@ -124,15 +128,15 @@ Future<MeetingDetails?> readMeeting(FriendsheetDatabase db, int id) async {
           selectable: r.read<bool>('is_selectable'),
         ),
     ],
-    notes: [
+    storedNotes: [
       for (final QueryRow r
           in await db
               .customSelect(
-                'SELECT content FROM notes WHERE meeting_id = ?1 ORDER BY position',
+                'SELECT id, content FROM notes WHERE meeting_id = ?1 ORDER BY position',
                 variables: [Variable<int>(id)],
               )
               .get())
-        r.read<String>('content'),
+        StoredNote(id: r.read<int>('id'), content: r.read<String>('content')),
     ],
   );
 }

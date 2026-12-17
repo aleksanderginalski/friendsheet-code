@@ -95,3 +95,10 @@ String groupedNumber(int n) {
   }
   return out.toString();
 }
+
+/// Who was at a meeting, in one line (lista-spotkan.md #6, spotkanie.md #P11): the first three [labels] and "+N" for
+/// the rest — "Testyna W., Przykładek, Zmyślek +2"; nobody — "bez osób".
+String whoLine(List<String> labels) => labels.isEmpty
+    ? 'bez osób'
+    : labels.take(3).join(', ') +
+          (labels.length > 3 ? ' +${labels.length - 3}' : '');

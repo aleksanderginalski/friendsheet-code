@@ -8,6 +8,7 @@ import '../meetings/meeting_list.dart';
 import '../meetings/search.dart';
 import 'choice_tile.dart';
 import 'meeting_screen.dart';
+import 'note_sheet.dart';
 import 'polish.dart';
 import 'theme.dart';
 import 'undo_bar.dart';
@@ -16,7 +17,8 @@ import 'undo_bar.dart';
 /// the start screen (D1 = E2) under its [header], which scrolls away while the search field stays pinned at the top.
 /// One timeline from the newest meeting, month headers pinned under the field, and a fast scroller with the year
 /// while scrolling (D2 = L1). The search finds by name and by person; a person found becomes a filter, and a word
-/// narrows it further.
+/// narrows it further. A meeting without a note from the last days offers "Dopisz" in its row (ISSUE-011, D1 = B2), which
+/// opens the note's sheet right over the list.
 class MeetingList extends StatefulWidget {
   const MeetingList({
     super.key,
@@ -26,6 +28,8 @@ class MeetingList extends StatefulWidget {
     required this.openMeeting,
     required this.onChanged,
     this.onSearchFocus,
+    this.today,
+    this.clock = DateTime.now,
   });
 
   final FriendsheetDatabase database;
@@ -44,6 +48,12 @@ class MeetingList extends StatefulWidget {
 
   /// The search field gained or lost focus: the start screen hides "Nowe spotkanie" over the keyboard.
   final ValueChanged<bool>? onSearchFocus;
+
+  /// `YYYY-MM-DD` — the day "Dopisz" counts from (#6a, [needsNote]); without it no row offers "Dopisz".
+  final String? today;
+
+  /// The moment a note is written (tests).
+  final DateTime Function() clock;
 
   @override
   State<MeetingList> createState() => _MeetingListState();
@@ -150,6 +160,25 @@ class _MeetingListState extends State<MeetingList> {
       case null:
         break;
     }
+  }
+
+  /// #6a: the note's sheet over the list, for a meeting without a note (ISSUE-011, D2 = W1). After a save the list is
+  /// read again — the row loses "Dopisz" and gains "· 1 notatka" — and the bar says "Zapisano notatkę.".
+  Future<void> _addNote(MeetingSummary meeting, MeetingListData data) async {
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    _queryFocus.unfocus();
+    final NoteSheetResult? result = await showNoteSheet(
+      context,
+      database: widget.database,
+      meetingId: meeting.id,
+      meetingName: meeting.name,
+      about:
+          '${distanceInTime(meeting.day, widget.today!)} · ${_who(meeting, data)}',
+      clock: widget.clock,
+    );
+    if (!mounted || result == null) return;
+    widget.onChanged();
+    unawaited(showInfoBar(messenger, 'Zapisano notatkę.'));
   }
 
   // #5 (D2 = L1): one flat list with the month headers in it, and the month of the first row under the field pinned
@@ -315,6 +344,10 @@ class _MeetingListState extends State<MeetingList> {
                         meeting: m,
                         data: data,
                         onTap: () => unawaited(_open(m.id)),
+                        onAddNote:
+                            widget.today != null && needsNote(m, widget.today!)
+                            ? () => unawaited(_addNote(m, data))
+                            : null,
                       ),
                       final Object month => _MonthHeader(
                         title:
@@ -472,6 +505,13 @@ class _MeetingListState extends State<MeetingList> {
       );
 }
 
+/// Who was at [meeting], in one line: the labels of the journal (lista-spotkan.md #6).
+String _who(MeetingSummary meeting, MeetingListData data) => whoLine([
+  for (final int id in meeting.personIds)
+    if (data.person(id) case final PersonOption person)
+      data.labels[person.id] ?? person.firstName,
+]);
+
 TextStyle? _mutedStyle(BuildContext context) =>
     Theme.of(context).textTheme.bodyMedium?.copyWith(
       color: FriendsheetPalette.of(context).textMuted,
@@ -572,17 +612,21 @@ class _FoundPerson extends StatelessWidget {
   }
 }
 
-/// #6: a meeting — up to three discs of its people, the name, the day with the number of notes, who was there.
+/// #6: a meeting — up to three discs of its people, the name, the day with the number of notes, who was there. #6a:
+/// without a note from the last days, "Dopisz" at the right — a target of its own, apart from the row; at large text
+/// it goes under the row's lines.
 class _MeetingRow extends StatelessWidget {
   const _MeetingRow({
     required this.meeting,
     required this.data,
     required this.onTap,
+    this.onAddNote,
   });
 
   final MeetingSummary meeting;
   final MeetingListData data;
   final VoidCallback onTap;
+  final VoidCallback? onAddNote;
 
   @override
   Widget build(BuildContext context) {
@@ -595,18 +639,13 @@ class _MeetingRow extends StatelessWidget {
     final String notes = n == 0
         ? ''
         : ' · $n ${plural(n, 'notatka', 'notatki', 'notatek')}';
-    final String who = people.isEmpty
-        ? 'bez osób'
-        : [
-                for (final PersonOption person in people.take(3))
-                  data.labels[person.id] ?? person.firstName,
-              ].join(', ') +
-              (people.length > 3 ? ' +${people.length - 3}' : '');
+    final String who = _who(meeting, data);
     final TextStyle? small = theme.textTheme.bodySmall?.copyWith(
       color: p.textMuted,
       fontWeight: FontWeight.w600,
     );
-    return Semantics(
+    final bool large = MediaQuery.textScalerOf(context).scale(10) > 13;
+    final Widget row = Semantics(
       button: true,
       label: [
         meeting.name,
@@ -698,6 +737,36 @@ class _MeetingRow extends StatelessWidget {
         ),
       ),
     );
+    final VoidCallback? addNote = onAddNote;
+    if (addNote == null) return row;
+    final Widget button = Semantics(
+      button: true,
+      label: 'Dopisz notatkę do „${meeting.name.trim()}”',
+      excludeSemantics: true,
+      onTap: addNote,
+      child: TextButton.icon(
+        onPressed: addNote,
+        icon: const Icon(Icons.edit_note_rounded, size: 20),
+        label: const Text('Dopisz'),
+      ),
+    );
+    return large
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              row,
+              Padding(
+                padding: const EdgeInsets.only(left: 84, bottom: 4),
+                child: Align(alignment: Alignment.centerLeft, child: button),
+              ),
+            ],
+          )
+        : Row(
+            children: [
+              Expanded(child: row),
+              Padding(padding: const EdgeInsets.only(right: 4), child: button),
+            ],
+          );
   }
 }
 

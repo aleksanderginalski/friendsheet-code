@@ -105,7 +105,9 @@ void main() {
       (tester) async {
         await open(tester, M.bezOsob);
         expect(find.text('Nikt nie jest wpisany.'), findsOneWidget);
-        expect(find.text('Bez notatki.'), findsOneWidget);
+        // ISSUE-011 (spotkanie.md #P6): without notes only "Dopisz notatkę" — it says what "Bez notatki." did.
+        expect(find.text('Bez notatki.'), findsNothing);
+        expect(find.text('Dopisz notatkę'), findsOneWidget);
         expect(find.text('Stare'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },

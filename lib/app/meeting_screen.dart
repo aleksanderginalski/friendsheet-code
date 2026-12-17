@@ -6,8 +6,10 @@ import '../data/database.dart';
 import '../meetings/deletion.dart';
 import '../meetings/meeting_details.dart';
 import '../meetings/meeting_rules.dart';
+import '../meetings/notes.dart';
 import '../meetings/search.dart';
 import 'choice_tile.dart';
+import 'note_sheet.dart';
 import 'polish.dart';
 import 'theme.dart';
 import 'undo_bar.dart';
@@ -32,9 +34,10 @@ class ShowPersonMeetings extends MeetingScreenResult {
 }
 
 /// One meeting (ISSUE-010; vault 05_DESIGN/spotkanie.md — the element numbers in comments are its #): the name, the day
-/// with its weekday and distance in time, who was there, what was done and the notes to read. "Popraw" opens "Nowe
-/// spotkanie" in its edit mode; ⋮ → "Usuń spotkanie" asks first (D3 = U1), deletes and goes back to the list, where the
-/// bar offers "Cofnij".
+/// with its weekday and distance in time, who was there, what was done and the notes. "Popraw" opens "Nowe spotkanie"
+/// in its edit mode; ⋮ → "Usuń spotkanie" asks first (D3 = U1), deletes and goes back to the list, where the bar offers
+/// "Cofnij". A note is written, corrected and deleted in the sheet of note_sheet.dart (ISSUE-011, D2 = W1): a tap on a
+/// note corrects it, "Dopisz notatkę" adds the next one.
 class MeetingScreen extends StatefulWidget {
   const MeetingScreen({
     super.key,
@@ -86,6 +89,44 @@ class _MeetingScreenState extends State<MeetingScreen> {
       _details = _read();
     });
     unawaited(showInfoBar(messenger, 'Zapisano zmiany.'));
+  }
+
+  /// The sheet of a note (#P10–#P16): [note] corrects it, without — a new one at the end.
+  Future<void> _writeNote(MeetingDetails details, {StoredNote? note}) async {
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    final NoteSheetResult? result = await showNoteSheet(
+      context,
+      database: widget.database,
+      meetingId: details.id,
+      meetingName: details.name,
+      about:
+          '${distanceInTime(details.day, calendarDay(widget.clock()))} · ${whoLine([for (final PersonOption person in details.people) shortName(person, details.people)])}',
+      note: note,
+      clock: widget.clock,
+    );
+    if (!mounted || result == null) return;
+    setState(() {
+      _details = _read();
+    });
+    switch (result) {
+      case NoteSaved():
+        unawaited(showInfoBar(messenger, 'Zapisano notatkę.'));
+      case NoteDeleted(:final NoteSnapshot snapshot):
+        unawaited(
+          showNoteUndoBar(
+            messenger,
+            database: widget.database,
+            snapshot: snapshot,
+            onRestored: () {
+              if (mounted) {
+                setState(() {
+                  _details = _read();
+                });
+              }
+            },
+          ),
+        );
+    }
   }
 
   Future<void> _delete(MeetingDetails details) async {
@@ -279,28 +320,29 @@ class _MeetingScreenState extends State<MeetingScreen> {
                   ),
                 ),
               ),
-          // #P6 — in the showing mode (ISSUE-020) this section does not exist.
+          // #P6, #P6a — in the showing mode (ISSUE-020) this section does not exist. Without notes only "Dopisz
+          // notatkę": it says the same as "Bez notatki." did.
           _section(context, 'Notatki'),
-          if (d.notes.isEmpty)
-            _none(context, 'Bez notatki.')
-          else
-            for (final String note in d.notes)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: p.surface,
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: SelectableText(
-                      note,
-                      style: theme.textTheme.bodyLarge?.copyWith(color: p.text),
-                    ),
-                  ),
-                ),
+          for (int i = 0; i < d.storedNotes.length; i++)
+            _NotePanel(
+              note: d.storedNotes[i],
+              place: i + 1,
+              of: d.storedNotes.length,
+              onTap: _deleting
+                  ? null
+                  : () => unawaited(_writeNote(d, note: d.storedNotes[i])),
+            ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: _deleting ? null : () => unawaited(_writeNote(d)),
+                icon: const Icon(Icons.add_rounded, size: 20),
+                label: const Text('Dopisz notatkę'),
               ),
+            ),
+          ),
         ],
       ),
     );
@@ -329,6 +371,68 @@ class _MeetingScreenState extends State<MeetingScreen> {
       ),
     ),
   );
+}
+
+/// #P6: a note as a panel; the whole panel corrects it (P-g), ✎ in its corner says so. Copying is done in the sheet's
+/// field.
+class _NotePanel extends StatelessWidget {
+  const _NotePanel({
+    required this.note,
+    required this.place,
+    required this.of,
+    required this.onTap,
+  });
+
+  final StoredNote note;
+  final int place;
+  final int of;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final FriendsheetPalette p = FriendsheetPalette.of(context);
+    // The padding outside the node: the reader's and the finger's target is the panel itself, not the margins.
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      child: Semantics(
+        container: true,
+        button: true,
+        label: 'Notatka $place z\u00a0$of: ${note.content}',
+        onTapHint: 'poprawić',
+        excludeSemantics: true,
+        onTap: onTap,
+        child: Material(
+          color: p.surface,
+          borderRadius: BorderRadius.circular(16),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 14, 12, 14),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        note.content,
+                        style: Theme.of(
+                          context,
+                        ).textTheme.bodyLarge?.copyWith(color: p.text),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Icon(Icons.edit_rounded, size: 18, color: p.textMuted),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// #P4: a person of the meeting — a tap shows their meetings.
