@@ -9,6 +9,9 @@ import '../persons/pair_writer.dart';
 import '../persons/person_details.dart';
 import '../persons/person_rules.dart';
 import '../persons/person_writer.dart';
+import '../topics/topic_list.dart';
+import '../topics/topic_rules.dart';
+import '../topics/topic_writer.dart';
 import 'activity_icons.dart';
 import 'choice_tile.dart';
 import 'group_screen.dart';
@@ -18,6 +21,8 @@ import 'person_sheets.dart';
 import 'polish.dart';
 import 'switch_reminder.dart';
 import 'theme.dart';
+import 'topic_question.dart' show discussedMessage, reopenedMessage;
+import 'topic_sheets.dart';
 import 'undo_bar.dart';
 
 /// What a person's screen hands back.
@@ -52,8 +57,9 @@ void showPersonUndoBar(
 );
 
 /// One person (ISSUE-012; vault 05_DESIGN/osoba.md — the element numbers in comments are its #): who they are, the
-/// meetings together, the birthday, nicknames, pair and groups (ISSUE-013: linked, unlinked, the groups changed). "Popraw" corrects the name, a
-/// birthday or a nickname opens its sheet (person_sheets.dart), ⋮ deletes a person written down nowhere (D1 = b).
+/// meetings together, the birthday, the topics to talk about (ISSUE-015), nicknames, pair and groups (ISSUE-013:
+/// linked, unlinked, the groups changed). "Popraw" corrects the name, a birthday, a topic or a nickname opens its sheet
+/// (person_sheets.dart, topic_sheets.dart), ⋮ deletes a person written down nowhere (D1 = b).
 class PersonScreen extends StatefulWidget {
   const PersonScreen({
     super.key,
@@ -92,6 +98,12 @@ class _PersonScreenState extends State<PersonScreen> {
   PersonDetails? _known;
   bool _busy = false;
 
+  /// #R17, #R19 (ISSUE-015): the person's topics, read with the details.
+  PersonTopics? _topics;
+
+  /// "Omówione · N" opened (#R17) — shut on every entry to the screen.
+  bool _discussedOpen = false;
+
   String get _today => calendarDay(widget.clock());
 
   Future<PersonDetails?> _read() async {
@@ -100,6 +112,9 @@ class _PersonScreenState extends State<PersonScreen> {
       widget.personId,
       today: _today,
     );
+    _topics = d == null
+        ? null
+        : await readPersonTopics(widget.database, widget.personId);
     if (d == null) {
       // Gone meanwhile (osoba.md → States, błąd): back.
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -165,6 +180,53 @@ class _PersonScreenState extends State<PersonScreen> {
             restored: 'Przywrócono urodziny.',
             failed:
                 'Nie udało się przywrócić urodzin. Jest w\u00a0kopii: ⋮ → Odtwórz z\u00a0kopii.',
+            onRestored: _reload,
+          ),
+        );
+    }
+  }
+
+  /// A topic's sheet's result (#R14, ISSUE-015): "Zapisano temat." or the bar with "Cofnij".
+  Future<void> _topicSheet(Future<TopicSheetResult?> sheet) async {
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    final TopicSheetResult? result = await sheet;
+    if (!mounted || result == null) return;
+    _reload();
+    const String failed =
+        'Nie udało się przywrócić tematu. Jest w\u00a0kopii: ⋮ → Odtwórz z\u00a0kopii.';
+    switch (result) {
+      case TopicSaved(:final String message):
+        unawaited(showInfoBar(messenger, message));
+      case TopicDiscussed(:final ArchivedTopics archived):
+        unawaited(
+          showRestoreBar(
+            messenger,
+            message: discussedMessage(1),
+            restore: () => undoArchive(widget.database, archived),
+            restored: reopenedMessage(1),
+            failed: failed,
+            onRestored: _reload,
+          ),
+        );
+      case TopicReopened(:final ReopenedTopics reopened):
+        unawaited(
+          showRestoreBar(
+            messenger,
+            message: 'Temat wrócił do otwartych.',
+            restore: () => undoReopen(widget.database, reopened),
+            restored: 'Temat jest znowu omówiony.',
+            failed: failed,
+            onRestored: _reload,
+          ),
+        );
+      case TopicDeleted(:final DeletedTopics deleted):
+        unawaited(
+          showRestoreBar(
+            messenger,
+            message: 'Usunięto temat.',
+            restore: () => restoreTopics(widget.database, deleted),
+            restored: 'Przywrócono temat.',
+            failed: failed,
             onRestored: _reload,
           ),
         );
@@ -439,6 +501,8 @@ class _PersonScreenState extends State<PersonScreen> {
                 ),
             ],
           ),
+          // #R17 (ISSUE-015, D3 = T-1): open topics, "Dopisz temat", "Omówione · N" (#R19).
+          ..._topicSection(context, d),
           // #R6 (D3 = K2)
           _section(context, 'Ksywki'),
           if (d.nicknames.isEmpty)
@@ -601,7 +665,8 @@ class _PersonScreenState extends State<PersonScreen> {
       showRestoreBar(
         messenger,
         message: 'Połączono w\u00a0parę: ${linked.other}.',
-        restore: () => undoLinkPair(widget.database, linked.pair),
+        restore: () =>
+            undoLinkPair(widget.database, linked.pair, copies: linked.copies),
         restored: 'Cofnięto połączenie.',
         failed:
             'Nie udało się cofnąć połączenia. Parę rozłączysz przyciskiem „Rozłącz parę”.',
@@ -610,22 +675,58 @@ class _PersonScreenState extends State<PersonScreen> {
     );
   }
 
-  /// "Rozłącz parę" (#R13): the window, then the bar with "Cofnij" (#R14). Both people and their meetings stay.
+  /// "Rozłącz parę" (#R13): the window, then the bar with "Cofnij" (#R14). Both people and their meetings stay. With open
+  /// topics of the couple era — the sheet #R22 instead of the window (ISSUE-015, D5 = U-a, T-g); the copies made at
+  /// linking go by themselves, and the window says so.
   Future<void> _unlink(PersonDetails d, PersonOption partner) async {
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
     final int? pairId = d.pairId;
     if (pairId == null) return;
-    final bool sure = await askSure(
-      context,
-      'Rozłączyć parę?',
-      '${d.fullName.trim()} i ${partner.fullName.trim()} nie będą już parą. Obie osoby i ich spotkania zostają.',
-      action: 'Rozłącz',
-    );
-    if (!sure || !mounted || _busy) return;
-    setState(() => _busy = true);
-    final PairSnapshot taken;
+    final List<Topic> era;
+    final int copies;
     try {
-      taken = await unlinkPair(widget.database, pairId);
+      era = await coupleEraTopics(widget.database, pairId, d.id);
+      copies = await linkCopiesOf(widget.database, pairId);
+    } on Object {
+      if (mounted) {
+        unawaited(
+          showInfoBar(messenger, 'Nie rozłączono. Spróbuj jeszcze raz.'),
+        );
+      }
+      return;
+    }
+    if (!mounted) return;
+    PairSnapshot? taken;
+    if (era.isNotEmpty) {
+      // The labels of the tiles: first names; the same first name twice — the full names.
+      final bool same = d.firstName.trim() == partner.firstName.trim();
+      taken = await showUnlinkSheet(
+        context,
+        database: widget.database,
+        person: d,
+        partner: partner,
+        pairId: pairId,
+        topics: era,
+        copies: copies,
+        personLabel: same ? d.fullName.trim() : d.firstName.trim(),
+        partnerLabel: same ? partner.fullName.trim() : partner.firstName.trim(),
+      );
+      if (taken == null || !mounted) return;
+    } else {
+      final bool sure = await askSure(
+        context,
+        'Rozłączyć parę?',
+        [
+          '${d.fullName.trim()} i ${partner.fullName.trim()} nie będą już parą. Obie osoby i ich spotkania zostają.',
+          if (copies > 0) linkCopiesSentence(copies),
+        ].join('\n\n'),
+        action: 'Rozłącz',
+      );
+      if (!sure || !mounted || _busy) return;
+    }
+    setState(() => _busy = true);
+    try {
+      taken ??= await unlinkPair(widget.database, pairId, personId: d.id);
     } on Object {
       if (!mounted) return;
       setState(() => _busy = false);
@@ -635,11 +736,12 @@ class _PersonScreenState extends State<PersonScreen> {
     if (!mounted) return;
     setState(() => _busy = false);
     _reload();
+    final PairSnapshot back = taken;
     unawaited(
       showRestoreBar(
         messenger,
         message: 'Rozłączono parę.',
-        restore: () => restorePair(widget.database, taken),
+        restore: () => restorePair(widget.database, back),
         restored: 'Przywrócono parę.',
         failed:
             'Nie udało się przywrócić pary. Jest w kopii: ⋮ → Odtwórz z kopii.',
@@ -747,6 +849,114 @@ class _PersonScreenState extends State<PersonScreen> {
         ),
       ),
     );
+  }
+
+  /// #R17 and #R19 (ISSUE-015): the open topics newest first, "+ Dopisz temat", and — when there are any — "Omówione · N"
+  /// opening the discussed ones in place.
+  List<Widget> _topicSection(BuildContext context, PersonDetails d) {
+    final ThemeData theme = Theme.of(context);
+    final FriendsheetPalette p = FriendsheetPalette.of(context);
+    final PersonTopics? topics = _topics;
+    final List<TopicItem> open = topics?.open ?? const [];
+    final List<TopicItem> discussed = topics?.discussed ?? const [];
+    final PersonOption? partner = d.partner;
+    return [
+      _section(context, 'Tematy do rozmowy'),
+      if (open.isEmpty)
+        _quietLine(
+          context,
+          discussed.isEmpty ? 'Bez tematów.' : 'Bez otwartych tematów.',
+        )
+      else
+        for (final TopicItem t in open)
+          _TopicRow(
+            topic: t,
+            onTap: _busy
+                ? null
+                : () => unawaited(
+                    _topicSheet(
+                      showTopicSheet(
+                        context,
+                        database: widget.database,
+                        person: d,
+                        partner: partner,
+                        topic: t,
+                        clock: widget.clock,
+                      ),
+                    ),
+                  ),
+          ),
+      _action(
+        icon: Icons.add_rounded,
+        label: 'Dopisz temat',
+        onPressed: () => unawaited(
+          _topicSheet(
+            showTopicSheet(
+              context,
+              database: widget.database,
+              person: d,
+              partner: partner,
+              clock: widget.clock,
+            ),
+          ),
+        ),
+      ),
+      if (discussed.isNotEmpty) ...[
+        Semantics(
+          button: true,
+          expanded: _discussedOpen,
+          label: 'Omówione, ${discussed.length}',
+          excludeSemantics: true,
+          onTap: () => setState(() => _discussedOpen = !_discussedOpen),
+          child: InkWell(
+            onTap: () => setState(() => _discussedOpen = !_discussedOpen),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Omówione · ${discussed.length}',
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          color: p.textMuted,
+                        ),
+                      ),
+                    ),
+                    Icon(
+                      _discussedOpen
+                          ? Icons.expand_less_rounded
+                          : Icons.expand_more_rounded,
+                      color: theme.colorScheme.primary,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        if (_discussedOpen)
+          for (final TopicItem t in discussed)
+            _TopicRow(
+              topic: t,
+              discussedDay: calendarDay(t.archivedAt!.toLocal()),
+              onTap: _busy
+                  ? null
+                  : () => unawaited(
+                      _topicSheet(
+                        showDiscussedTopicSheet(
+                          context,
+                          database: widget.database,
+                          person: d,
+                          topic: t,
+                          clock: widget.clock,
+                        ),
+                      ),
+                    ),
+            ),
+      ],
+    ];
   }
 
   Widget _section(BuildContext context, String title) => Padding(
@@ -873,6 +1083,114 @@ class _InfoRow extends StatelessWidget {
                 ?trailing,
                 if (tap != null && trailing == null)
                   Icon(Icons.chevron_right_rounded, color: p.textMuted),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// #R17, #R19 (ISSUE-015): a topic as a row — its text, under it "kiedy" in Polish and "wspólny z parą" (open) or the day
+/// of discussing (discussed); ✎ on an open one (a tap corrects or ticks it), › on a discussed one.
+class _TopicRow extends StatelessWidget {
+  const _TopicRow({
+    required this.topic,
+    required this.onTap,
+    this.discussedDay,
+  });
+
+  final TopicItem topic;
+  final VoidCallback? onTap;
+
+  /// The day it was discussed — a row of #R19.
+  final String? discussedDay;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final FriendsheetPalette p = FriendsheetPalette.of(context);
+    final String? when = whenPolish(topic.label);
+    final bool open = discussedDay == null;
+    final List<String> aside = [
+      ?when,
+      if (open && topic.shared) 'wspólny z\u00a0parą',
+      if (!open) 'omówione $discussedDay',
+    ];
+    final TextStyle? muted = theme.textTheme.bodySmall?.copyWith(
+      color: p.textMuted,
+      fontWeight: FontWeight.w600,
+    );
+    return Semantics(
+      button: true,
+      label: [topic.content.trim(), ...aside].join(', '),
+      onTapHint: open ? 'poprawić albo odhaczyć' : 'przywrócić albo usunąć',
+      excludeSemantics: true,
+      onTap: onTap,
+      child: InkWell(
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 56),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        topic.content.trim(),
+                        style: theme.textTheme.bodyLarge?.copyWith(
+                          color: p.text,
+                        ),
+                      ),
+                      if (aside.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: Text.rich(
+                            TextSpan(
+                              children: [
+                                if (when != null)
+                                  TextSpan(
+                                    text:
+                                        '$when${aside.length > 1 ? ' · ' : ''}',
+                                  ),
+                                if (open && topic.shared) ...[
+                                  WidgetSpan(
+                                    alignment: PlaceholderAlignment.middle,
+                                    child: Padding(
+                                      padding: const EdgeInsets.only(right: 2),
+                                      child: Icon(
+                                        Icons.link_rounded,
+                                        size: 14,
+                                        color: p.textMuted,
+                                      ),
+                                    ),
+                                  ),
+                                  const TextSpan(text: 'wspólny z\u00a0parą'),
+                                ],
+                                if (!open)
+                                  TextSpan(text: 'omówione $discussedDay'),
+                              ],
+                            ),
+                            style: muted,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Icon(
+                    open ? Icons.edit_rounded : Icons.chevron_right_rounded,
+                    size: open ? 18 : 24,
+                    color: p.textMuted,
+                  ),
+                ),
               ],
             ),
           ),

@@ -14,12 +14,14 @@ import 'person_sheets.dart';
 import 'polish.dart';
 import 'theme.dart';
 
-/// "Połącz w\u00a0parę" linked [pair]; [other] is the name the bar says ("Połączono w parę: …", osoba.md #R14).
+/// "Połącz w\u00a0parę" linked [pair]; [other] is the name the bar says ("Połączono w parę: …", osoba.md #R14);
+/// [copies] — the topics copied at linking (#R21, ISSUE-015), which "Cofnij" takes too.
 class PairLinked {
-  const PairLinked(this.pair, this.other);
+  const PairLinked(this.pair, this.other, {this.copies = const []});
 
   final Pair pair;
   final String other;
+  final List<Topic> copies;
 }
 
 /// osoba.md #R15: "Najczęściej razem" — up to five people without a pair the person meets most (R-i) — and the search
@@ -112,12 +114,30 @@ class _PairSheetState extends State<_PairSheet> {
       _busy = true;
       _failure = null;
     });
-    final Pair pair;
+    final LinkedPair linked;
     try {
-      pair = await linkPair(
+      // #R21 (ISSUE-015, D5 = P-a): asked only when one of the two has open topics the other lacks.
+      final ({int mine, int theirs}) toCopy = await topicsToCopy(
         widget.database,
         widget.person.id,
         other.id,
+      );
+      bool copy = false;
+      if (toCopy.mine + toCopy.theirs > 0) {
+        if (!mounted) return;
+        final bool? answer = await _askTopics(other, toCopy);
+        if (answer == null) {
+          // "Wstecz" or a tap beside: back to the sheet, nothing written.
+          if (mounted) setState(() => _busy = false);
+          return;
+        }
+        copy = answer;
+      }
+      linked = await linkPairWithTopics(
+        widget.database,
+        widget.person.id,
+        other.id,
+        copyTopics: copy,
         now: widget.clock(),
       );
     } on Object {
@@ -130,8 +150,45 @@ class _PairSheetState extends State<_PairSheet> {
       return;
     }
     if (mounted) {
-      Navigator.of(context).pop(PairLinked(pair, other.fullName.trim()));
+      Navigator.of(context).pop(
+        PairLinked(linked.pair, other.fullName.trim(), copies: linked.copies),
+      );
     }
+  }
+
+  /// #R21: "Połączyć tematy?" — "Osobno" (false), "Połącz tematy" (true); dismissed — null.
+  Future<bool?> _askTopics(
+    PersonOption other,
+    ({int mine, int theirs}) toCopy,
+  ) {
+    final String me = widget.person.fullName.trim();
+    final String them = other.fullName.trim();
+    String has(String who, int n, String whoNot) => n == 1
+        ? '$who ma 1\u00a0temat, którego nie ma $whoNot'
+        : '$who ma $n\u00a0${plural(n, 'temat', 'tematy', 'tematów')}, których nie ma $whoNot';
+    final String first = toCopy.mine > 0
+        ? has(me, toCopy.mine, them) +
+              (toCopy.theirs > 0 ? ', a\u00a0$them — ${toCopy.theirs}.' : '.')
+        : '${has(them, toCopy.theirs, me)}.';
+    return showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Połączyć tematy?'),
+        content: Text(
+          '$first\n\nPo połączeniu oboje będą mieli wszystkie, a\u00a0nowe tematy dostaną razem.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Osobno'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Połącz tematy'),
+          ),
+        ],
+      ),
+    );
   }
 
   @override

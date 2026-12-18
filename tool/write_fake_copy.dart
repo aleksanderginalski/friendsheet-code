@@ -128,19 +128,56 @@ Map<String, Object?> fullSizeFakeCopy() {
       }),
   ];
 
-  // Topics: 141 spread over the people, the first 18 archived.
+  // Topics: 141 spread over the people, the first 18 archived. "Kiedy wrócić" in the first version's format ("July
+  // 2026", ISSUE-015) on every third, a few in another. A pair's topic is two copies (ADR-004): 120–139 are ten topics
+  // of the couple era, each with the same moment at both of a pair (100 & 101 … 118 & 119); 140 is a topic of 120 from
+  // before linking and 141 its copy made at linking at 121.
+  const List<String> months = [
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
+  ];
+  DateTime linkedAt(int a) => t0.add(Duration(days: 10, hours: a));
   final Map<int, List<Map<String, Object?>>> topicsByPerson = {};
   for (int k = 1; k <= 141; k++) {
-    final int person = (k * 7) % 157 + 1;
+    int person = (k * 7) % 157 + 1;
+    String text = 'Przykładowy temat do rozmowy numer $k';
+    DateTime created = t0.add(Duration(days: 30, minutes: k));
+    if (k >= 120 && k <= 139) {
+      final int j = (k - 120) ~/ 2;
+      person = 100 + 2 * j + (k.isEven ? 0 : 1);
+      text = 'Przykładowy wspólny temat pary $j';
+      created = t0.add(Duration(days: 30, hours: j));
+    } else if (k == 140) {
+      person = 120;
+      text = 'Przykładowy temat sprzed połączenia';
+      created = linkedAt(120).subtract(const Duration(days: 2));
+    } else if (k == 141) {
+      person = 121;
+      text = 'Przykładowy temat sprzed połączenia';
+      created = linkedAt(120).add(const Duration(seconds: 2));
+    }
     topicsByPerson
         .putIfAbsent(person, () => [])
         .add(
           doc('$u/persons/${personId(person)}/catch_up_topics/${topicId(k)}', {
-            'text': 'Przykładowy temat do rozmowy numer $k',
-            if (k % 3 == 0) 'contextLabel': 'Testowy kontekst $k',
+            'text': text,
+            if (k % 9 == 0)
+              'contextLabel': 'Testowy kontekst $k'
+            else if (k % 3 == 0)
+              'contextLabel': '${months[k % 12]} ${2026 + k % 2}',
             'isArchived': k <= 18,
             if (k <= 18) 'archivedAt': instant(t0.add(Duration(days: 60 + k))),
-            'createdAt': instant(t0.add(Duration(days: 30, minutes: k))),
+            'createdAt': instant(created),
             'userId': fakeUserId,
           }),
         );
@@ -165,9 +202,7 @@ Map<String, Object?> fullSizeFakeCopy() {
             'nicknames': ['Zmyślka $n', if (n < 64) 'Testowiec $n'],
           if (n >= 100 && n <= 135) ...{
             'partnerId': personId(n.isEven ? n + 1 : n - 1),
-            'partnerLinkedAt': instant(
-              t0.add(Duration(days: 10, hours: (n - (n.isEven ? 0 : 1)))),
-            ),
+            'partnerLinkedAt': instant(linkedAt(n - (n.isEven ? 0 : 1))),
           },
           'createdAt': instant(t0.subtract(Duration(days: 300, minutes: -n))),
           'userId': fakeUserId,
@@ -312,14 +347,139 @@ Map<String, Object?> showcaseFakeCopy() {
   const String u = 'users/$fakeUserId';
   final DateTime t0 = DateTime.utc(2024, 9, 1, 12);
 
-  Map<String, Object?> doc(String path, Map<String, Object?> data) => {
+  Map<String, Object?> doc(
+    String path,
+    Map<String, Object?> data, [
+    Map<String, Object?> collections = const {},
+  ]) => {
     'path': path,
     'exists': true,
     'createTime': '2026-12-14T21:00:00.000000Z',
     'updateTime': '2026-12-14T21:00:00.000000Z',
     'data': data,
-    'collections': <String, Object?>{},
+    'collections': collections,
   };
+
+  // ISSUE-015: topics to talk about — every text from a made-up stem, as the topics of the full copy. The pair 1 & 2
+  // (linked at t0 + 2 days) shares three open ones — one from before linking with its copy made at linking, two of the
+  // couple era — and one discussed; 1 has one of the couple era alone. 4, 6, 7 and 8 have their own; 3, 5 and 9–11
+  // none. "Mikołajki" (1–8) asks about 12 of them (nowe-spotkanie.md #13a). (person, text, label, created, discussed)
+  final DateTime linked = t0.add(const Duration(days: 2));
+  DateTime at(String day) => DateTime.parse('${day}T19:00:00Z');
+  final List<(int, String, String?, DateTime, DateTime?)> topicRows = [
+    (
+      1,
+      'Testowy przewodnik po Zmyślonowie — oddać',
+      null,
+      t0.add(const Duration(days: 1)),
+      null,
+    ),
+    (
+      2,
+      'Testowy przewodnik po Zmyślonowie — oddać',
+      null,
+      linked.add(const Duration(seconds: 2)),
+      null,
+    ),
+    (
+      1,
+      'Testowa przeprowadzka na Zmyśloną — jak poszła?',
+      'January 2027',
+      at('2026-11-20'),
+      null,
+    ),
+    (
+      2,
+      'Testowa przeprowadzka na Zmyśloną — jak poszła?',
+      'January 2027',
+      at('2026-11-20'),
+      null,
+    ),
+    (1, 'Przykładowy prezent na parapetówkę', null, at('2026-12-01'), null),
+    (2, 'Przykładowy prezent na parapetówkę', null, at('2026-12-01'), null),
+    (
+      1,
+      'Wymyślony kurs ceramiki — czy się zapisała',
+      'February 2027',
+      at('2026-12-02'),
+      null,
+    ),
+    (
+      1,
+      'Zmyślony egzamin na prawo jazdy — wyniki',
+      null,
+      at('2026-10-01'),
+      at('2026-12-03'),
+    ),
+    (
+      2,
+      'Zmyślony egzamin na prawo jazdy — wyniki',
+      null,
+      at('2026-10-01'),
+      at('2026-12-03'),
+    ),
+    (
+      6,
+      'Zmyślona gra „Wymyślone Królestwa” — pożyczyć',
+      null,
+      at('2026-11-10'),
+      null,
+    ),
+    (
+      6,
+      'Testowa praca w Przykładowie — pierwsze tygodnie',
+      'December 2026',
+      at('2026-11-25'),
+      null,
+    ),
+    (
+      4,
+      'Wymyślone zdjęcia z wyjazdu do Testowa',
+      null,
+      at('2026-06-25'),
+      at('2026-11-15'),
+    ),
+    (4, 'Przykładowy remont kuchni', 'March 2027', at('2026-12-08'), null),
+    (
+      7,
+      'Przykładowa wystawa w Zmyślonowie',
+      'January 2027',
+      at('2026-12-10'),
+      null,
+    ),
+    (7, 'Testowe szczenię — jak ma na imię', null, at('2026-12-11'), null),
+    (
+      7,
+      'Wymyślony maraton — czy się zapisała',
+      'April 2027',
+      at('2026-12-12'),
+      null,
+    ),
+    (8, 'Zmyślony projekt w pracy — jak idzie', null, at('2026-12-01'), null),
+    (
+      8,
+      'Przykładowy urlop w Testowie — plany',
+      'May 2027',
+      at('2026-12-02'),
+      null,
+    ),
+  ];
+  final Map<int, List<Map<String, Object?>>> topicsOf = {};
+  for (int k = 1; k <= topicRows.length; k++) {
+    final (person, text, label, created, discussed) = topicRows[k - 1];
+    topicsOf
+        .putIfAbsent(person, () => [])
+        .add(
+          doc('$u/persons/${personId(person)}/catch_up_topics/${topicId(k)}', {
+            'text': text,
+            'contextLabel': ?label,
+            'isArchived': discussed != null,
+            if (discussed != null) 'archivedAt': instant(discussed),
+            'createdAt': instant(created),
+            'userId': fakeUserId,
+          }),
+        );
+  }
 
   // People 1 and 2 are a pair; 4 has two nicknames; 1, 3 and 5 have a birthday (5 on 29 February). ISSUE-012: 9 and
   // 10 are twins of first and last name without a nickname (9 at one meeting, 10 at none); 11 is written down nowhere.
@@ -338,18 +498,22 @@ Map<String, Object?> showcaseFakeCopy() {
   ];
   final List<Map<String, Object?>> persons = [
     for (int n = 1; n <= names.length; n++)
-      doc('$u/persons/${personId(n)}', {
-        'firstName': names[n - 1].$1,
-        'lastName': names[n - 1].$2,
-        if (n == 4) 'nicknames': ['Wymyślak', 'Testowiec'],
-        if (_showcaseBirthdays[n] case final String b) 'birthDayMonth': b,
-        if (n <= 2) ...{
-          'partnerId': personId(3 - n),
-          'partnerLinkedAt': instant(t0.add(const Duration(days: 2))),
+      doc(
+        '$u/persons/${personId(n)}',
+        {
+          'firstName': names[n - 1].$1,
+          'lastName': names[n - 1].$2,
+          if (n == 4) 'nicknames': ['Wymyślak', 'Testowiec'],
+          if (_showcaseBirthdays[n] case final String b) 'birthDayMonth': b,
+          if (n <= 2) ...{
+            'partnerId': personId(3 - n),
+            'partnerLinkedAt': instant(linked),
+          },
+          'createdAt': instant(t0.add(Duration(minutes: n))),
+          'userId': fakeUserId,
         },
-        'createdAt': instant(t0.add(Duration(minutes: n))),
-        'userId': fakeUserId,
-      }),
+        {'catch_up_topics': ?topicsOf[n]},
+      ),
   ];
 
   // Activities (ISSUE-014): three families — "Jedzenie i picie" (Kawa, Kolacja, Kawa na mieście), "Sport" (Rower,
@@ -485,7 +649,7 @@ Map<String, Object?> showcaseFakeCopy() {
       'users/*/friend_groups/*': groups.length,
       'users/*/meetings/*': meetings.length,
       'users/*/persons/*': persons.length,
-      'users/*/persons/*/catch_up_topics/*': 0,
+      'users/*/persons/*/catch_up_topics/*': topicRows.length,
       'users/*/sharing_tokens/*': 0,
     },
   };

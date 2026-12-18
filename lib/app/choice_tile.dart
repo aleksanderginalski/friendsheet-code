@@ -25,11 +25,20 @@ class ChoiceTile extends StatelessWidget {
     this.selectedIcon = Icons.check_circle_rounded,
     this.compact = false,
     this.maxLines = 1,
+    this.expanded = false,
+    this.subtitle,
   });
 
   /// A tile of a grid — a month or a day of the birthday's sheet (osoba.md #R11, ISSUE-012): it fills its cell, the
   /// label stands in the middle and the ✓ is small, so "mar ✓" fits a cell of about 51 dp.
   final bool compact;
+
+  /// A tile across the whole width with the label from the left, wrapping without a cut — a topic of the question after
+  /// a meeting (nowe-spotkanie.md #13a, ISSUE-015) and of the unlinking sheet (osoba.md #R22).
+  final bool expanded;
+
+  /// A second line under the label in a smaller size — "kiedy wrócić" of a topic (#13a).
+  final String? subtitle;
 
   /// Lines the label may take — 2 in the sheets of a group's people and a person's groups (grupa.md #G9, osoba.md #R16;
   /// przegląd `ui` 2026-12-17: at 200 % two full names cut to one line looked the same).
@@ -89,6 +98,7 @@ class ChoiceTile extends StatelessWidget {
             clipBehavior: Clip.none,
             style: ButtonStyle(
               minimumSize: const WidgetStatePropertyAll(Size(48, height)),
+              alignment: expanded ? Alignment.centerLeft : null,
               tapTargetSize: MaterialTapTargetSize.padded,
               padding: WidgetStatePropertyAll(
                 compact
@@ -109,19 +119,39 @@ class ChoiceTile extends StatelessWidget {
                   _face(p, states, still, ink, child),
             ),
             child: Row(
-              mainAxisSize: MainAxisSize.min,
+              mainAxisSize: expanded ? MainAxisSize.max : MainAxisSize.min,
               children: [
                 if (leading != null) ...[
                   ExcludeSemantics(child: leading!),
                   const SizedBox(width: 8),
                 ],
                 Flexible(
-                  child: Text(
-                    label,
-                    semanticsLabel: semanticsLabel,
-                    overflow: TextOverflow.ellipsis,
-                    maxLines: maxLines,
-                  ),
+                  fit: expanded ? FlexFit.tight : FlexFit.loose,
+                  child: subtitle == null
+                      ? Text(
+                          label,
+                          semanticsLabel: semanticsLabel,
+                          overflow: expanded ? null : TextOverflow.ellipsis,
+                          maxLines: expanded ? null : maxLines,
+                        )
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(label, semanticsLabel: semanticsLabel),
+                            // With its own label the tile says the second line there, once.
+                            ExcludeSemantics(
+                              excluding: semanticsLabel != null,
+                              child: Text(
+                                subtitle!,
+                                style: style?.copyWith(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: selected ? p.onSelected : p.textMuted,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                 ),
                 if (trailing != null) ...[
                   const SizedBox(width: 6),

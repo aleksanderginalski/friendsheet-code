@@ -114,10 +114,12 @@ Future<bool> runPairGroupCheck(File file, StringSink out) async {
     int wrongUnlink = 0, wrongPairBack = 0;
     final Stopwatch clock = Stopwatch()..start();
     for (final int id in pairs) {
-      final String others = await _allBut(db, {'pairs': 'id = $id'});
+      // Topics aside: since ISSUE-015 unlinking also removes the topic copies made at linking (tool/topic_check.dart).
+      const Map<String, String> topics = {'topics': '1', 'topic_persons': '1'};
+      final String others = await _allBut(db, {'pairs': 'id = $id', ...topics});
       final PairSnapshot taken = await unlinkPair(db, id);
       if (await _n(db, 'SELECT COUNT(*) FROM pairs WHERE id = $id') != 0 ||
-          await _allBut(db, {'pairs': 'id = $id'}) != others) {
+          await _allBut(db, {'pairs': 'id = $id', ...topics}) != others) {
         wrongUnlink++;
       }
       await restorePair(db, taken);
@@ -128,7 +130,7 @@ Future<bool> runPairGroupCheck(File file, StringSink out) async {
       '${(clock.elapsedMilliseconds / 1000).toStringAsFixed(1)} s',
     );
     check(
-      'rozłączenie zabiera tylko wiersz pary (osoby, spotkania, tematy zostają): '
+      'rozłączenie zabiera wiersz pary i nic poza tematami (osoby i spotkania zostają): '
       '${pairs.length - wrongUnlink} z ${pairs.length}',
       wrongUnlink == 0,
     );

@@ -1056,6 +1056,8 @@ void main() {
           await tester.pumpAndSettle();
           await expectLater(tester, meetsGuideline(textContrastGuideline));
           await openPerson(tester, P.testyna, theme: theme);
+          // ISSUE-015: the topics stand above the nicknames — the list builds "Zmień grupy" only once scrolled to.
+          await reveal(tester, find.text('Zmień grupy'));
           await tapAndSettle(tester, find.text('Zmień grupy'));
           await settleIo(tester);
           await tester.pumpAndSettle();

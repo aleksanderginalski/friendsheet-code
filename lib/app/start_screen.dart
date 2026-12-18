@@ -8,12 +8,15 @@ import '../backup/backup_settings.dart';
 import '../data/database.dart';
 import '../meetings/meeting_list.dart';
 import '../meetings/meeting_rules.dart';
+import '../topics/topic_writer.dart' show undoArchive;
 import 'backup_warning.dart';
 import 'lip_button.dart';
 import 'meeting_list_view.dart';
 import 'meeting_screen.dart';
 import 'polish.dart';
 import 'switch_reminder.dart';
+import 'topic_question.dart';
+import 'undo_bar.dart';
 import 'warning_box.dart';
 
 /// The start screen (vault 05_DESIGN/ekran-startowy.md, ISSUE-009): the name, how many meetings the journal holds, the
@@ -148,10 +151,27 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _open(WidgetBuilder builder) async {
-    await Navigator.of(
+    final Object? result = await Navigator.of(
       context,
     ).push<Object?>(MaterialPageRoute(builder: builder));
     _reload();
+    // After the question of "Nowe spotkanie" (#13a, ISSUE-015): "Odhaczono 2 tematy." with "Cofnij".
+    final FriendsheetDatabase? db = widget.database;
+    if (result is TopicsDiscussed &&
+        result.archived.ids.isNotEmpty &&
+        db != null &&
+        mounted) {
+      unawaited(
+        showRestoreBar(
+          ScaffoldMessenger.of(context),
+          message: discussedMessage(result.topics),
+          restore: () => undoArchive(db, result.archived),
+          restored: reopenedMessage(result.topics),
+          failed:
+              'Nie udało się przywrócić tematów. Są w kopii: ⋮ → Odtwórz z kopii.',
+        ),
+      );
+    }
   }
 
   @override

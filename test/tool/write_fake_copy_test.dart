@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:friendsheet/import/compare.dart';
 import 'package:friendsheet/import/firebase_copy.dart';
 import 'package:friendsheet/import/importer.dart';
+import 'package:friendsheet/topics/topic_rules.dart' show parseWhen;
 
 import '../../tool/write_fake_copy.dart' as tool;
 import '../support/database_helpers.dart';
@@ -54,6 +55,11 @@ void main() {
               'text',
               'contextLabel',
             }.contains(e.key)) {
+              // "Kiedy wrócić" in the first version's format ("July 2026", ISSUE-015) is a month and a year, not a name.
+              if (e.key == 'contextLabel' &&
+                  parseWhen(e.value as String?) != null) {
+                continue;
+              }
               if (e.value is String) texts.add(e.value! as String);
             } else if (e.key == 'nicknames' && e.value is List) {
               texts.addAll((e.value! as List).cast<String>());

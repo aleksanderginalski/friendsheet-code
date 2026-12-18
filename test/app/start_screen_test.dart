@@ -5,13 +5,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:friendsheet/app/polish.dart';
 import 'package:friendsheet/app/start_screen.dart';
 import 'package:friendsheet/app/theme.dart';
+import 'package:friendsheet/app/topic_question.dart';
 import 'package:friendsheet/backup/backup_service.dart';
 import 'package:friendsheet/backup/backup_settings.dart';
 import 'package:friendsheet/data/database.dart';
+import 'package:friendsheet/topics/topic_writer.dart';
 
 import '../support/backup_fakes.dart';
 import '../support/database_helpers.dart';
 import '../support/screen_helpers.dart';
+import '../support/topic_fixtures.dart';
 
 // ISSUE-009, the start screen (vault 05_DESIGN/ekran-startowy.md): the count of meetings in Polish (condition 5 — one
 // more after a save), the backup warning also here (condition 8, D16 = yes: the same sentences as "Stan danych" #8), the
@@ -255,6 +258,63 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'ISSUE-015: back from the question after a meeting — "Odhaczono 2 tematy." with "Cofnij"; "Cofnij" opens them again',
+    (tester) async {
+      final ArchivedTopics archived = (await tester.runAsync(() async {
+        await db
+            .into(db.persons)
+            .insert(
+              PersonsCompanion.insert(
+                firstName: 'Testyna',
+                createdAt: DateTime.utc(2020),
+              ),
+            );
+        final List<int> ids = [
+          await addTestTopic(
+            db,
+            1,
+            'Wymyślony pierwszy',
+            created: DateTime.utc(2025),
+          ),
+          await addTestTopic(
+            db,
+            1,
+            'Wymyślony drugi',
+            created: DateTime.utc(2025),
+          ),
+        ];
+        return archiveTopics(db, ids, now: now);
+      }))!;
+      await open(
+        tester,
+        newMeeting: (context) => Scaffold(
+          body: TextButton(
+            onPressed: () =>
+                Navigator.of(context).pop(TopicsDiscussed(archived, 2)),
+            child: const Text('gotowe'),
+          ),
+        ),
+      );
+      await tester.tap(findButton('Nowe spotkanie'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('gotowe'));
+      await settleIo(tester);
+      await tester.pumpAndSettle();
+      expect(find.text('Odhaczono 2\u00a0tematy.'), findsOneWidget);
+      await tester.tap(find.text('Cofnij'));
+      await settleIo(tester);
+      await tester.pumpAndSettle();
+      expect(find.text('Tematy wróciły do otwartych.'), findsOneWidget);
+      expect(
+        await tester.runAsync(
+          () => rows(db, 'SELECT id FROM topics WHERE archived_at IS NOT NULL'),
+        ),
+        isEmpty,
+      );
+    },
+  );
 
   testWidgets('text at 200 %: nothing overflows', (tester) async {
     phone(tester);

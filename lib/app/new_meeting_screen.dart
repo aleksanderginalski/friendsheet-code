@@ -9,6 +9,8 @@ import '../meetings/meeting_rules.dart';
 import '../meetings/meeting_writer.dart';
 import '../meetings/search.dart';
 import '../meetings/suggestions.dart';
+import '../topics/topic_list.dart';
+import '../topics/topic_writer.dart';
 import 'activity_icons.dart';
 import 'choice_tile.dart';
 import 'lip_button.dart';
@@ -16,6 +18,7 @@ import 'new_person_sheet.dart';
 import 'polish.dart';
 import 'suggestion_row.dart';
 import 'theme.dart';
+import 'topic_question.dart';
 import 'utf16_limit.dart';
 import 'warning_box.dart';
 
@@ -79,6 +82,9 @@ class _NewMeetingScreenState extends State<NewMeetingScreen> {
   String? _saveError;
   bool _saved = false;
   String _savedSummary = '';
+
+  /// #13a (ISSUE-015): the open topics of the saved meeting's people; null — the panel #13 as before.
+  List<QuestionGroup>? _question;
   bool _leaving = false;
   Timer? _leaveTimer;
 
@@ -453,6 +459,22 @@ class _NewMeetingScreenState extends State<NewMeetingScreen> {
     }
     if (!mounted) return;
     FocusScope.of(context).unfocus();
+    // #13a: the meeting is saved; now the question, when its people have open topics. A failed read only skips it.
+    List<QuestionGroup> question = const [];
+    try {
+      question = await readTopicQuestion(
+        widget.database,
+        [
+          for (final p in _people)
+            if (!p.isNew) p.id,
+        ],
+        calendarDay(_chosenDay),
+        widget.clock(),
+      );
+    } on Object {
+      question = const [];
+    }
+    if (!mounted) return;
     final int n = _people.length, a = _activities.length;
     final int fresh = _people.where((p) => p.isNew).length;
     setState(() {
@@ -465,8 +487,41 @@ class _NewMeetingScreenState extends State<NewMeetingScreen> {
         if (fresh > 0)
           '$fresh ${plural(fresh, 'nowa osoba', 'nowe osoby', 'nowych osób')}',
       ].join(' · ');
+      _question = question.isEmpty ? null : question;
     });
-    _leaveTimer = Timer(widget.savedPanelFor, _leave);
+    // The question waits for an answer; only the plain panel closes by itself.
+    if (question.isEmpty) _leaveTimer = Timer(widget.savedPanelFor, _leave);
+  }
+
+  /// "Odhacz omówione" (#13a): the ticked topics — with their copies with the partners — discussed, then the start
+  /// screen with "Cofnij".
+  Future<void> _tick(List<QuestionTopic> ticked) async {
+    final ArchivedTopics archived = await archiveTopics(widget.database, [
+      for (final t in ticked) ...t.ids,
+    ], now: widget.clock());
+    if (!mounted || _leaving) return;
+    _leaving = true;
+    Navigator.of(context).pop(TopicsDiscussed(archived, ticked.length));
+  }
+
+  Widget _topicQuestion(List<QuestionGroup> groups) {
+    final List<PersonOption> everyone = _everyone;
+    return Positioned.fill(
+      child: TopicQuestion(
+        groups: groups,
+        people: {
+          for (final PersonOption person in _people)
+            person.id: (
+              label: shortName(person, everyone),
+              fullName: person.fullName,
+              firstName: person.firstName,
+            ),
+        },
+        summary: _savedSummary,
+        onLeave: _leave,
+        onTick: _tick,
+      ),
+    );
   }
 
   /// E10: the changes, then back to the meeting's screen — no "Zapisane!" panel (spotkanie.md P-c).
@@ -618,7 +673,10 @@ class _NewMeetingScreenState extends State<NewMeetingScreen> {
                 ),
               ),
               // Outside the bottom SafeArea: the green reaches the screen edge under the gesture bar (ui review).
-              _savedPanel(context, p),
+              if (_question case final List<QuestionGroup> q)
+                _topicQuestion(q)
+              else
+                _savedPanel(context, p),
             ],
           ),
         ),

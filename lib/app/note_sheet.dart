@@ -249,12 +249,12 @@ class _NoteSheetState extends State<_NoteSheet> {
                 children: [
                   // #P10: the handle and the title row are the drag zone (≥ 48 dp, przegląd `ui` 2026-12-17); "Zamknij"
                   // keeps its own tap.
-                  _DragToClose(
+                  DragToClose(
                     onClose: () => Navigator.of(context).maybePop(),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const _Handle(),
+                        const SheetHandle(),
                         Row(
                           children: [
                             Expanded(
@@ -366,17 +366,17 @@ class _NoteSheetState extends State<_NoteSheet> {
 /// The handle and the title row of the sheet, dragged down, close it the way "back" does — through maybePop, so a
 /// typed note is asked about first (#P15). Flutter's own drag would pop past it (`bottom_sheet.dart`, 3.41.1). The sheet
 /// does not follow the finger (dev deviation 1, accepted in the `ui` review 2026-12-17).
-class _DragToClose extends StatefulWidget {
-  const _DragToClose({required this.onClose, required this.child});
+class DragToClose extends StatefulWidget {
+  const DragToClose({super.key, required this.onClose, required this.child});
 
   final VoidCallback onClose;
   final Widget child;
 
   @override
-  State<_DragToClose> createState() => _DragToCloseState();
+  State<DragToClose> createState() => _DragToCloseState();
 }
 
-class _DragToCloseState extends State<_DragToClose> {
+class _DragToCloseState extends State<DragToClose> {
   double _down = 0;
 
   @override
@@ -393,8 +393,8 @@ class _DragToCloseState extends State<_DragToClose> {
 
 /// The handle line, as in the app's other sheets (`showDragHandle`: 32 × 4 dp, the muted text's colour). Decoration for
 /// the screen reader, which has "Zamknij".
-class _Handle extends StatelessWidget {
-  const _Handle();
+class SheetHandle extends StatelessWidget {
+  const SheetHandle({super.key});
 
   @override
   Widget build(BuildContext context) => ExcludeSemantics(
