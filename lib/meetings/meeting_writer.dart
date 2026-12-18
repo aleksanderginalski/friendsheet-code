@@ -421,7 +421,8 @@ Future<List<int>> _activityIds(
 
 /// Rules that need the journal: the people and activities exist, the activities can be chosen at a meeting — except
 /// [kept], already stored at the corrected meeting (an import may hold one that cannot be chosen; nowe-spotkanie.md
-/// E4) — a new person with the name of another has a nickname, a new activity does not repeat a name.
+/// E4) — a new person with the name of another has a nickname, a new activity does not repeat the name of any activity
+/// (ISSUE-014 — before, only of those that can be chosen).
 Future<void> _checkAgainstJournal(
   FriendsheetDatabase db,
   List<DraftPerson> draftPeople,
@@ -478,10 +479,10 @@ Future<void> _checkAgainstJournal(
     );
   }
 
+  // Every activity, also one that cannot be chosen (ISSUE-014: one rule with the tree, aktywnosci.md #A7).
   final List<ActivityOption> named = [
     for (final r in activities)
-      if (r.read<bool>('is_selectable'))
-        ActivityOption(id: r.read<int>('id'), name: r.read<String>('name')),
+      ActivityOption(id: r.read<int>('id'), name: r.read<String>('name')),
   ];
   for (final NewActivity a in draftActivities.whereType<NewActivity>()) {
     if (activityNamed(named, a.name) != null) {

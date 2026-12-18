@@ -9,6 +9,7 @@ import '../persons/pair_writer.dart';
 import '../persons/person_details.dart';
 import '../persons/person_rules.dart';
 import '../persons/person_writer.dart';
+import 'activity_icons.dart';
 import 'choice_tile.dart';
 import 'group_screen.dart';
 import 'group_sheets.dart';
@@ -517,7 +518,7 @@ class _PersonScreenState extends State<PersonScreen> {
           else
             for (final PersonGroup g in d.groups)
               _InfoRow(
-                leading: IconDisc(id: g.id, icon: Icons.groups_rounded),
+                leading: GroupDisc(id: g.id, icon: g.icon),
                 semanticsLabel: '${g.name.trim()}, ${membersText(g.members)}',
                 tapHint: 'pokazać grupę',
                 onTap: groupScreen == null || _busy

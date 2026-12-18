@@ -250,18 +250,21 @@ class InitialDisc extends StatelessWidget {
   }
 }
 
-/// A disc with a white icon — a group until its own icons come (ISSUE-014). The icon keeps the proportion of the 28 dp
-/// disc (16 dp) on the 40 dp disc of the list of groups and the 56 dp one of a group's screen (ISSUE-013).
+/// A disc with a white icon — a group or an activity (ISSUE-014: activity_icons.dart). The icon keeps the proportion of
+/// the 28 dp disc (16 dp) on the 40 dp disc of the lists and the 56 dp one of a group's screen (ISSUE-013). [color] —
+/// an activity's; without it the colour goes by [id] in turn ([FriendsheetPalette.discOf]).
 class IconDisc extends StatelessWidget {
   const IconDisc({
     super.key,
     required this.id,
     required this.icon,
+    this.color,
     this.size = 28,
   });
 
   final int id;
   final IconData icon;
+  final Color? color;
   final double size;
 
   @override
@@ -269,7 +272,7 @@ class IconDisc extends StatelessWidget {
     width: size,
     height: size,
     decoration: BoxDecoration(
-      color: FriendsheetPalette.discOf(id),
+      color: color ?? FriendsheetPalette.discOf(id),
       shape: BoxShape.circle,
     ),
     child: Icon(icon, size: size * 16 / 28, color: Colors.white),

@@ -7,7 +7,7 @@ import '../groups/group_details.dart';
 import '../groups/group_writer.dart';
 import '../meetings/meeting_rules.dart';
 import '../meetings/search.dart';
-import 'choice_tile.dart';
+import 'activity_icons.dart';
 import 'group_sheets.dart';
 import 'lip_button.dart';
 import 'person_row.dart';
@@ -203,6 +203,7 @@ class _GroupScreenState extends State<GroupScreen> {
                                   database: widget.database,
                                   id: d.id,
                                   name: d.name,
+                                  icon: d.icon,
                                   clock: widget.clock,
                                 ),
                               ),
@@ -259,7 +260,7 @@ class _GroupScreenState extends State<GroupScreen> {
         child: Row(
           children: [
             ExcludeSemantics(
-              child: IconDisc(id: d.id, icon: Icons.groups_rounded, size: 56),
+              child: GroupDisc(id: d.id, icon: d.icon, size: 56),
             ),
             const SizedBox(width: 14),
             Expanded(

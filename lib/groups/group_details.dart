@@ -15,10 +15,14 @@ class GroupDetails {
     required this.name,
     required this.members,
     required this.list,
+    this.icon,
   });
 
   final int id;
   final String name;
+
+  /// The group's icon key (ISSUE-014); none — the group icon.
+  final String? icon;
 
   /// The group's people by place (dołączeni na końcu).
   final List<PersonOption> members;
@@ -57,6 +61,7 @@ Future<GroupDetails?> readGroup(
   return GroupDetails(
     id: group.id,
     name: group.name,
+    icon: group.icon,
     members: [
       for (final int p in ids)
         if (byId[p] case final PersonOption person) person,

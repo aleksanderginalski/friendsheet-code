@@ -94,8 +94,32 @@ class FriendsheetPalette extends ThemeExtension<FriendsheetPalette> {
     Color(0xFFA23C8C),
   ];
 
-  /// The disc colour of the person or activity [id] (a negative id — typed on the screen, not saved yet — too).
+  /// The disc colour of the person or group [id] (a negative id — typed on the screen, not saved yet — too).
   static Color discOf(int id) => discs[id.abs() % discs.length];
+
+  /// The discs of activities (ISSUE-014): twelve colours, each ≥ 4.5:1 with the white icon, the same in both modes;
+  /// the closest pair ΔE 16.6 (vault 05_DESIGN/aktywnosci.md → Style rules applied, measured 2026-12-18). Without
+  /// #B85A0B of [discs], which is nearly #B05E14 (ΔE 6.2).
+  static const List<Color> activityDiscs = [
+    Color(0xFFC93A32),
+    Color(0xFFB05E14),
+    Color(0xFF8A6B00),
+    Color(0xFF1A871D),
+    Color(0xFF0F7C74),
+    Color(0xFF0A6E99),
+    Color(0xFF1A73B8),
+    Color(0xFF4B55C8),
+    Color(0xFF7B45C2),
+    Color(0xFFA23C8C),
+    Color(0xFFB8325E),
+    Color(0xFF5E6B2E),
+  ];
+
+  /// The disc colour of activity [id] — a child in its parent's colour (D4 = K-b, stop #1 2026-12-18): the family has
+  /// one colour, the icon tells what is in it. The first level takes the colours in turn by its own id, so a new one
+  /// moves no other.
+  static Color activityDiscOf(int id, int? parentId) =>
+      activityDiscs[(parentId ?? id).abs() % activityDiscs.length];
 
   static const FriendsheetPalette light = FriendsheetPalette(
     background: Color(0xFFFFFFFF),

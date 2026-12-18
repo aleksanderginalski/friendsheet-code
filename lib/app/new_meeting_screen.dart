@@ -2,12 +2,14 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../activities/activity_writer.dart' show activityNameMatch;
 import '../data/database.dart';
 import '../meetings/meeting_details.dart';
 import '../meetings/meeting_rules.dart';
 import '../meetings/meeting_writer.dart';
 import '../meetings/search.dart';
 import '../meetings/suggestions.dart';
+import 'activity_icons.dart';
 import 'choice_tile.dart';
 import 'lip_button.dart';
 import 'new_person_sheet.dart';
@@ -112,6 +114,7 @@ class _NewMeetingScreenState extends State<NewMeetingScreen> {
             name: activity.name,
             parentId: activity.parentId,
             parentName: activity.parentName,
+            icon: activity.icon,
           ),
       ]);
       _weight = stored.weight;
@@ -938,7 +941,7 @@ class _NewMeetingScreenState extends State<NewMeetingScreen> {
       for (final GroupOption g in searchGroups(_data.groups, q, chosen)) {
         rows.add(
           SuggestionRow(
-            leading: IconDisc(id: g.id, icon: Icons.groups_rounded),
+            leading: GroupDisc(id: g.id, icon: g.icon),
             title: g.name,
             subtitle:
                 'grupa · ${g.memberIds.length} ${plural(g.memberIds.length, 'osoba', 'osoby', 'osób')}',
@@ -1030,7 +1033,7 @@ class _NewMeetingScreenState extends State<NewMeetingScreen> {
       case GroupShortcut(:final GroupOption group):
         final int n = group.memberIds.length;
         return ChoiceTile(
-          leading: IconDisc(id: group.id, icon: Icons.groups_rounded),
+          leading: GroupDisc(id: group.id, icon: group.icon),
           label: group.name,
           trailing: Text(
             '·\u00a0$n',
@@ -1080,7 +1083,11 @@ class _NewMeetingScreenState extends State<NewMeetingScreen> {
                 for (final ActivityOption activity in _activities)
                   ChoiceTile(
                     selected: true,
-                    leading: InitialDisc(id: activity.id, text: activity.name),
+                    leading: ActivityDisc(
+                      id: activity.id,
+                      parentId: activity.parentId,
+                      icon: activity.icon,
+                    ),
                     label: activity.name,
                     trailing: activity.isNew ? _newMark(p.onSelected) : null,
                     semanticsLabel: activity.isNew
@@ -1124,6 +1131,10 @@ class _NewMeetingScreenState extends State<NewMeetingScreen> {
     ];
     if (q.trim().isNotEmpty) {
       final ActivityOption? exact = activityNamed(known, q);
+      // ISSUE-014: a new activity repeats no name — also of one that cannot be chosen (nowe-spotkanie.md #9).
+      final String? inTreeOnly = exact == null
+          ? activityNameMatch(_data.otherActivityNames, q)
+          : null;
       return Padding(
         padding: const EdgeInsets.only(top: 6),
         child: Column(
@@ -1135,12 +1146,24 @@ class _NewMeetingScreenState extends State<NewMeetingScreen> {
               chosen,
             ))
               SuggestionRow(
-                leading: InitialDisc(id: activity.id, text: activity.name),
+                leading: ActivityDisc(
+                  id: activity.id,
+                  parentId: activity.parentId,
+                  icon: activity.icon,
+                ),
                 title: activity.name,
                 subtitle: activity.parentName,
                 onTap: () => _addActivity(activity),
               ),
-            if (exact == null)
+            if (inTreeOnly != null)
+              SuggestionRow(
+                leading: Icon(Icons.block_rounded, color: p.textMuted),
+                // The stored name, as the row of N10: the search folds Polish letters, the typed text may lack them.
+                title:
+                    '„${inTreeOnly.trim()}” jest już w\u00a0drzewie, ale nie do wyboru',
+                onTap: null,
+              )
+            else if (exact == null)
               SuggestionRow(
                 leading: Icon(Icons.add_circle_rounded, color: p.primary),
                 title: 'Dodaj „${q.trim()}” jako nową aktywność',
@@ -1173,7 +1196,11 @@ class _NewMeetingScreenState extends State<NewMeetingScreen> {
           children: [
             for (final ActivityOption activity in frequent)
               ChoiceTile(
-                leading: InitialDisc(id: activity.id, text: activity.name),
+                leading: ActivityDisc(
+                  id: activity.id,
+                  parentId: activity.parentId,
+                  icon: activity.icon,
+                ),
                 label: activity.name,
                 onTap: () => _addActivity(activity),
               ),

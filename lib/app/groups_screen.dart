@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../data/database.dart';
 import '../groups/group_list.dart';
-import 'choice_tile.dart';
+import 'activity_icons.dart';
 import 'group_screen.dart';
 import 'group_sheets.dart';
 import 'polish.dart';
@@ -180,7 +180,7 @@ class _GroupRow extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             child: Row(
               children: [
-                IconDisc(id: group.id, icon: Icons.groups_rounded, size: 40),
+                GroupDisc(id: group.id, icon: group.icon, size: 40),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(

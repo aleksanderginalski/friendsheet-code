@@ -14,11 +14,15 @@ class PersonGroup {
     required this.id,
     required this.name,
     required this.members,
+    this.icon,
   });
 
   final int id;
   final String name;
   final int members;
+
+  /// The group's icon key (ISSUE-014); none — the group icon.
+  final String? icon;
 }
 
 /// Where else the person is written down. Only a person written down nowhere may be deleted (D1 = b, osoba.md → Open).
@@ -159,7 +163,7 @@ Future<PersonDetails?> readPerson(
     for (final QueryRow r
         in await db
             .customSelect(
-              'SELECT g.id, g.name, (SELECT COUNT(*) FROM group_members x WHERE x.group_id = g.id) AS members '
+              'SELECT g.id, g.name, g.icon, (SELECT COUNT(*) FROM group_members x WHERE x.group_id = g.id) AS members '
               'FROM friend_groups g JOIN group_members gm ON gm.group_id = g.id WHERE gm.person_id = ?1',
               variables: [Variable<int>(id)],
             )
@@ -168,6 +172,7 @@ Future<PersonDetails?> readPerson(
         id: r.read<int>('id'),
         name: r.read<String>('name'),
         members: r.read<int>('members'),
+        icon: r.readNullable<String>('icon'),
       ),
   ]..sort((a, b) => polishSortKey(a.name).compareTo(polishSortKey(b.name)));
 

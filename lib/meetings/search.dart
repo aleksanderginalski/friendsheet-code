@@ -85,12 +85,16 @@ class GroupOption {
     required this.name,
     required this.memberIds,
     this.lastSeenDay,
+    this.icon,
   });
 
   final int id;
   final String name;
   final List<int> memberIds;
   final String? lastSeenDay;
+
+  /// The group's icon key (ISSUE-014); none — the group icon.
+  final String? icon;
 }
 
 /// An activity that can be chosen at a meeting. [id] is negative for one typed on this screen and not saved yet.
@@ -100,6 +104,7 @@ class ActivityOption {
     required this.name,
     this.parentId,
     this.parentName,
+    this.icon,
     this.recentCount = 0,
   });
 
@@ -107,6 +112,9 @@ class ActivityOption {
   final String name;
   final int? parentId;
   final String? parentName;
+
+  /// The icon key (ISSUE-014, activity_keys.dart); null for one typed here — it gets "inna".
+  final String? icon;
 
   /// Meetings in the last 365 days that hold this activity (the stored links — a parent is stored with each child).
   final int recentCount;

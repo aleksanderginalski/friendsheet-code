@@ -99,15 +99,17 @@ Map<String, Object?> fullSizeFakeCopy() {
     'Testowiak',
     'Zmyślonek',
   ];
+  // The first version's icon keys (ISSUE-014, lib/activities/activity_keys.dart) — not Material names, which the map
+  // does not know.
   const List<String> icons = [
-    'star',
-    'local_cafe',
-    'park',
-    'sports_soccer',
-    'restaurant',
-    'movie',
-    'music_note',
-    'hiking',
+    'game',
+    'coffee',
+    'walk',
+    'sport',
+    'meal',
+    'cinema',
+    'guitar',
+    'backpack',
   ];
 
   // Activities: 13 at the top, 54 below them.
@@ -350,18 +352,24 @@ Map<String, Object?> showcaseFakeCopy() {
       }),
   ];
 
-  // Activities: one with two below it ("Sport"), the rest on their own; all can be picked.
-  const List<(String, String, int?)> activityRows = [
-    ('Planszówki', 'star', null),
-    ('Kawa', 'local_cafe', null),
-    ('Spacer', 'park', null),
-    ('Kolacja', 'restaurant', null),
-    ('Kino', 'movie', null),
-    ('Koncert', 'music_note', null),
-    ('Wycieczka', 'hiking', null),
-    ('Sport', 'sports_soccer', null),
-    ('Rower', 'hiking', 8),
-    ('Bieganie', 'sports_soccer', 8),
+  // Activities (ISSUE-014): three families — "Jedzenie i picie" (Kawa, Kolacja, Kawa na mieście), "Sport" (Rower,
+  // Bieganie), "Wyjścia" (Kino, Koncert; not to be picked itself, as in the import) — and some on their own;
+  // "Kawa na mieście" to merge into "Kawa", "Wymyślona gra" without meetings to delete. The first version's icon keys.
+  const List<(String, String, int?, bool)> activityRows = [
+    ('Planszówki', 'game', null, true),
+    ('Kawa', 'coffee', 11, true),
+    ('Spacer', 'walk', null, true),
+    ('Kolacja', 'meal', 11, true),
+    ('Kino', 'cinema', 12, true),
+    ('Koncert', 'guitar', 12, true),
+    ('Wycieczka', 'backpack', null, true),
+    ('Sport', 'sport', null, true),
+    ('Rower', 'bicycle', 8, true),
+    ('Bieganie', 'running', 8, true),
+    ('Jedzenie i picie', 'meal', null, true),
+    ('Wyjścia', 'party', null, false),
+    ('Kawa na mieście', 'coffee', 11, true),
+    ('Wymyślona gra', 'category', null, true),
   ];
   final List<Map<String, Object?>> activities = [
     for (int n = 1; n <= activityRows.length; n++)
@@ -371,7 +379,7 @@ Map<String, Object?> showcaseFakeCopy() {
         'parentCategoryId': activityRows[n - 1].$3 == null
             ? null
             : activityId(activityRows[n - 1].$3!),
-        'isSelectableAsActivity': true,
+        'isSelectableAsActivity': activityRows[n - 1].$4,
         'isGlobal': false,
         'createdAt': instant(t0.add(Duration(hours: n))),
         'userId': fakeUserId,
@@ -389,7 +397,7 @@ Map<String, Object?> showcaseFakeCopy() {
     ('2026-05-23', 'Grill u Przykładowskich', [1, 2, 7, 8], [4], 5, 1),
     ('2026-07-11', 'Wakacje', [1, 2], [7], 13, 2),
     ('2026-09-05', 'Ognisko', [3, 4, 7, 8], [7], 5, 0),
-    ('2026-09-12', 'Kawa po pracy', [5], [2], 2, 0),
+    ('2026-09-12', 'Kawa po pracy', [5], [13, 11], 2, 0),
     ('2026-09-19', 'Wycieczka rowerowa', [4, 6], [9], 3, 0),
     ('2026-09-27', 'Urodziny Zmyślonego', [1, 2, 3, 4, 5, 6], [4], 8, 1),
     ('2026-10-03', 'Kawa', [7, 9], [2], 2, 0),
@@ -399,7 +407,7 @@ Map<String, Object?> showcaseFakeCopy() {
     ('2026-11-01', 'Spacer z psem', [3], [3], 2, 0),
     ('2026-11-07', 'Planszówki u Testowej', [1, 2, 5, 6], [1], 3, 1),
     ('2026-11-14', 'Koncert', [7, 8], [6], 5, 0),
-    ('2026-11-15', 'Kawa po pracy', [5], [2], 2, 0),
+    ('2026-11-15', 'Kawa po pracy', [5], [13, 11, 2], 2, 0),
     ('2026-11-22', 'Mecz w pubie', [4, 6], [8], 3, 0),
     ('2026-11-28', 'Sushi', [1, 2], [4], 3, 0),
     ('2026-12-05', 'Wieczór gier', [1, 2, 4, 5, 6], [1], 5, 1),
@@ -437,7 +445,7 @@ Map<String, Object?> showcaseFakeCopy() {
   final List<Map<String, Object?>> groups = [
     doc('$u/friend_groups/${groupId(1)}', {
       'name': 'Wymyślona paczka',
-      'iconIdentifier': 'group_work',
+      'iconIdentifier': 'party',
       'personIds': [personId(1), personId(2), personId(4), personId(5)],
       'createdAt': instant(t0.add(const Duration(days: 5))),
       'userId': fakeUserId,
@@ -445,7 +453,8 @@ Map<String, Object?> showcaseFakeCopy() {
     // ISSUE-013: a second group for the list of groups and the sheet of a person's groups; 4 is in both.
     doc('$u/friend_groups/${groupId(2)}', {
       'name': 'Zmyślona drużyna',
-      'iconIdentifier': 'sports_soccer',
+      // No icon (as an imported group may have none): the group icon.
+      'iconIdentifier': '',
       'personIds': [personId(6), personId(4), personId(8)],
       'createdAt': instant(t0.add(const Duration(days: 40))),
       'userId': fakeUserId,

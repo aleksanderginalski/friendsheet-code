@@ -9,6 +9,7 @@ import '../groups/group_writer.dart';
 import '../meetings/search.dart';
 import '../persons/person_details.dart';
 import 'choice_tile.dart';
+import 'icon_grid.dart';
 import 'lip_button.dart';
 import 'person_sheets.dart';
 import 'polish.dart';
@@ -53,16 +54,17 @@ Future<GroupSheetResult?> _show(BuildContext context, Widget sheet) =>
       builder: (_) => sheet,
     );
 
-/// #G8: "Nowa grupa", or — with [id] and [name] — "Popraw grupę".
+/// #G8: "Nowa grupa", or — with [id], [name] and [icon] — "Popraw grupę"; #G8a: its icon (ISSUE-014, D5 = a).
 Future<GroupSheetResult?> showGroupNameSheet(
   BuildContext context, {
   required FriendsheetDatabase database,
   int? id,
   String? name,
+  String? icon,
   DateTime Function() clock = DateTime.now,
 }) => _show(
   context,
-  _NameSheet(database: database, id: id, name: name, clock: clock),
+  _NameSheet(database: database, id: id, name: name, icon: icon, clock: clock),
 );
 
 /// #G9: the people of [group] — kept, taken away, added.
@@ -136,12 +138,16 @@ class _NameSheet extends StatefulWidget {
     required this.database,
     required this.id,
     required this.name,
+    required this.icon,
     required this.clock,
   });
 
   final FriendsheetDatabase database;
   final int? id;
   final String? name;
+
+  /// The stored icon key; none — the group icon.
+  final String? icon;
   final DateTime Function() clock;
 
   @override
@@ -152,6 +158,9 @@ class _NameSheetState extends State<_NameSheet> {
   late final TextEditingController _text = TextEditingController(
     text: widget.name ?? '',
   );
+
+  /// The chosen icon key (#G8a); null — "bez ikony", the group icon.
+  late String? _icon = widget.icon;
 
   /// The names of the other groups, for D5 — read when the sheet opens.
   List<String> _others = const [];
@@ -168,8 +177,10 @@ class _NameSheetState extends State<_NameSheet> {
   bool get _canSave {
     final String t = _text.text.trim();
     if (t.isEmpty || _repeats) return false;
-    // A field left as stored stays to the letter (renameGroup), so it is no change.
-    return !_editing || (_text.text != widget.name && t != widget.name);
+    // A field left as stored stays to the letter (updateGroup), so it is no change; the icon alone is one (#G8a).
+    return !_editing ||
+        (_text.text != widget.name && t != widget.name) ||
+        _icon != widget.icon;
   }
 
   @override
@@ -205,10 +216,15 @@ class _NameSheetState extends State<_NameSheet> {
       final int? id = widget.id;
       if (id == null) {
         result = GroupCreated(
-          await createGroup(widget.database, _text.text, now: widget.clock()),
+          await createGroup(
+            widget.database,
+            _text.text,
+            icon: _icon,
+            now: widget.clock(),
+          ),
         );
       } else {
-        await renameGroup(widget.database, id, _text.text);
+        await updateGroup(widget.database, id, _text.text, icon: _icon);
         result = const GroupRenamed();
       }
     } on Object {
@@ -252,6 +268,18 @@ class _NameSheetState extends State<_NameSheet> {
           onChanged: (_) => setState(() {}),
           onSubmitted: (_) {
             if (_canSave && !_busy) unawaited(_save());
+          },
+        ),
+        // #G8a — the same grid as an activity's, "bez ikony" first; the discs in the group's colour (a new group: the
+        // first colour, as its id is not known yet).
+        const SizedBox(height: 14),
+        _label(context, 'Ikona'),
+        IconGrid(
+          forGroup: true,
+          selected: _icon,
+          color: FriendsheetPalette.discOf(widget.id ?? 0),
+          onSelected: (key) {
+            if (!_busy) setState(() => _icon = key);
           },
         ),
       ],

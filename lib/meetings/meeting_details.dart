@@ -15,12 +15,16 @@ class StoredActivity {
     this.parentId,
     this.parentName,
     required this.selectable,
+    this.icon,
   });
 
   final int id;
   final String name;
   final int? parentId;
   final String? parentName;
+
+  /// The icon key (ISSUE-014, activity_keys.dart).
+  final String? icon;
 
   /// Whether it can be chosen at a meeting (`is_selectable`) — the edit mode may keep one that cannot, never add it.
   final bool selectable;
@@ -113,7 +117,7 @@ Future<MeetingDetails?> readMeeting(FriendsheetDatabase db, int id) async {
       for (final QueryRow r
           in await db
               .customSelect(
-                'SELECT a.id, a.name, a.parent_id, a.is_selectable, p.name AS parent_name '
+                'SELECT a.id, a.name, a.icon, a.parent_id, a.is_selectable, p.name AS parent_name '
                 'FROM meeting_activities ma JOIN activities a ON a.id = ma.activity_id '
                 'LEFT JOIN activities p ON p.id = a.parent_id '
                 'WHERE ma.meeting_id = ?1 ORDER BY ma.position',
@@ -126,6 +130,7 @@ Future<MeetingDetails?> readMeeting(FriendsheetDatabase db, int id) async {
           parentId: r.readNullable<int>('parent_id'),
           parentName: r.readNullable<String>('parent_name'),
           selectable: r.read<bool>('is_selectable'),
+          icon: r.read<String>('icon'),
         ),
     ],
     storedNotes: [

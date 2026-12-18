@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart';
 
+import '../activities/activity_keys.dart';
 import '../data/database.dart';
 import '../meetings/search.dart';
 import '../persons/person_writer.dart' show AfterStep;
@@ -53,14 +54,19 @@ bool groupNameTaken(Iterable<String> names, String name) {
 }
 
 /// Founds a group named [name] (grupa.md #G8) and returns its id. Trimmed; empty, longer than [groupNameMaxLength] or
-/// the name of another group (D5) — [GroupRejected], nothing written. No icon (ISSUE-014) and no people yet.
+/// the name of another group (D5) — [GroupRejected], nothing written. [icon] — a known key (#G8a, ISSUE-014) or none
+/// (the group icon). No people yet.
 Future<int> createGroup(
   FriendsheetDatabase db,
   String name, {
+  String? icon,
   DateTime? now,
   AfterStep? afterStep,
 }) async {
   final String text = _checked(name);
+  if (icon != null && !isKnownIconKey(icon)) {
+    throw const GroupRejected('nieznana ikona');
+  }
   final DateTime at = (now ?? DateTime.now()).toUtc();
   return db.transaction(() async {
     if (groupNameTaken(await _names(db), text)) {
@@ -68,15 +74,20 @@ Future<int> createGroup(
     }
     final int id = await db
         .into(db.friendGroups)
-        .insert(FriendGroupsCompanion.insert(name: text, createdAt: Value(at)));
+        .insert(
+          FriendGroupsCompanion.insert(
+            name: text,
+            icon: Value(icon),
+            createdAt: Value(at),
+          ),
+        );
     await afterStep?.call('group');
     return id;
   });
 }
 
-/// Writes [text] as the name of group [id] and returns whether anything was written. Equal to the stored name to the
-/// letter → nothing (an imported name keeps its spaces while the field is untouched). Otherwise trimmed and the rules
-/// of [createGroup], this group aside. `created_at`, `legacy_id`, the icon and the people stay.
+/// Writes [text] as the name of group [id] and returns whether anything was written; the icon stays. [updateGroup] with
+/// the stored icon.
 Future<bool> renameGroup(
   FriendsheetDatabase db,
   int id,
@@ -84,14 +95,42 @@ Future<bool> renameGroup(
   AfterStep? afterStep,
 }) => db.transaction(() async {
   final FriendGroup stored = await _group(db, id);
-  if (text == stored.name) return false;
-  final String name = _checked(text);
-  if (name == stored.name) return false;
-  if (groupNameTaken(await _names(db, except: id), name)) {
-    throw const GroupRejected('taka grupa już jest');
+  return updateGroup(db, id, text, icon: stored.icon, afterStep: afterStep);
+});
+
+/// Writes the name [text] and the [icon] of group [id] ("Popraw grupę", grupa.md #G8, #G8a) and returns whether
+/// anything was written. A name equal to the stored one to the letter is no change (an imported name keeps its spaces
+/// while the field is untouched); a changed one is trimmed and checked as in [createGroup], this group aside. A changed
+/// icon must be a known key or none (the group icon); an imported unknown key may stay. `created_at`, `legacy_id` and
+/// the people stay.
+Future<bool> updateGroup(
+  FriendsheetDatabase db,
+  int id,
+  String text, {
+  required String? icon,
+  AfterStep? afterStep,
+}) => db.transaction(() async {
+  final FriendGroup stored = await _group(db, id);
+  String? name;
+  if (text != stored.name) {
+    final String trimmed = _checked(text);
+    if (trimmed != stored.name) {
+      if (groupNameTaken(await _names(db, except: id), trimmed)) {
+        throw const GroupRejected('taka grupa już jest');
+      }
+      name = trimmed;
+    }
   }
+  final bool iconChanged = icon != stored.icon;
+  if (iconChanged && icon != null && !isKnownIconKey(icon)) {
+    throw const GroupRejected('nieznana ikona');
+  }
+  if (name == null && !iconChanged) return false;
   await (db.update(db.friendGroups)..where((g) => g.id.equals(id))).write(
-    FriendGroupsCompanion(name: Value(name)),
+    FriendGroupsCompanion(
+      name: name == null ? const Value.absent() : Value(name),
+      icon: iconChanged ? Value(icon) : const Value.absent(),
+    ),
   );
   await afterStep?.call('group');
   return true;

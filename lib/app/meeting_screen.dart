@@ -8,6 +8,7 @@ import '../meetings/meeting_details.dart';
 import '../meetings/meeting_rules.dart';
 import '../meetings/notes.dart';
 import '../meetings/search.dart';
+import 'activity_icons.dart';
 import 'choice_tile.dart';
 import 'note_sheet.dart';
 import 'polish.dart';
@@ -311,9 +312,10 @@ class _MeetingScreenState extends State<MeetingScreen> {
                   child: Row(
                     children: [
                       ExcludeSemantics(
-                        child: InitialDisc(
+                        child: ActivityDisc(
                           id: activity.id,
-                          text: activity.name,
+                          parentId: activity.parentId,
+                          icon: activity.icon,
                         ),
                       ),
                       const SizedBox(width: 12),

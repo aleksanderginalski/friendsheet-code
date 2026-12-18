@@ -33,8 +33,12 @@ class StartScreen extends StatefulWidget {
     this.newMeetingScreen,
     this.meetingScreen,
     this.personsScreen,
+    this.activitiesScreen,
     this.clock = DateTime.now,
   });
+
+  /// Builds the tree of activities (ISSUE-014, D6 = W-a — the first item of ⋮); without it the menu has no such item.
+  final WidgetBuilder? activitiesScreen;
 
   /// Builds the list of people (ISSUE-012, D2 = E-b — "Osoby" in the bar); without it there is no button.
   final WidgetBuilder? personsScreen;
@@ -169,10 +173,18 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
           PopupMenuButton<_Menu>(
             tooltip: 'Więcej',
             onSelected: (item) => _open(switch (item) {
+              _Menu.activities => widget.activitiesScreen!,
               _Menu.dataState => widget.dataStateScreen,
               _Menu.restore => restore!,
             }),
             itemBuilder: (context) => [
+              // ISSUE-014, D6 = W-a: tidying the tree is rare, so it waits in ⋮, above the technical items
+              // (ekran-startowy.md → Navigation).
+              if (widget.activitiesScreen != null)
+                const PopupMenuItem(
+                  value: _Menu.activities,
+                  child: Text('Aktywności'),
+                ),
               const PopupMenuItem(
                 value: _Menu.dataState,
                 child: Text('Stan danych'),
@@ -298,4 +310,4 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
   }
 }
 
-enum _Menu { dataState, restore }
+enum _Menu { activities, dataState, restore }

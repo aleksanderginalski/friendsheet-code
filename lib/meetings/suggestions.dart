@@ -10,6 +10,7 @@ class SuggestionData {
     required this.pairs,
     required this.groups,
     required this.activities,
+    this.otherActivityNames = const [],
   });
 
   static const SuggestionData empty = SuggestionData(
@@ -18,6 +19,10 @@ class SuggestionData {
     groups: [],
     activities: [],
   );
+
+  /// The names of the activities that cannot be chosen — only so a new activity does not repeat one (ISSUE-014,
+  /// nowe-spotkanie.md #9); never suggested.
+  final List<String> otherActivityNames;
 
   final List<PersonOption> people;
   final List<PairOption> pairs;
@@ -87,19 +92,22 @@ Future<SuggestionData> readSuggestions(
   final List<GroupOption> groups = [
     for (final QueryRow r
         in await db
-            .customSelect('SELECT id, name FROM friend_groups ORDER BY id')
+            .customSelect(
+              'SELECT id, name, icon FROM friend_groups ORDER BY id',
+            )
             .get())
       GroupOption(
         id: r.read<int>('id'),
         name: r.read<String>('name'),
         memberIds: members[r.read<int>('id')] ?? const [],
         lastSeenDay: groupDays[r.read<int>('id')],
+        icon: r.readNullable<String>('icon'),
       ),
   ];
 
   final List<QueryRow> activityRows = await db
       .customSelect(
-        'SELECT a.id, a.name, a.parent_id, a.is_selectable, '
+        'SELECT a.id, a.name, a.icon, a.parent_id, a.is_selectable, '
         '(SELECT COUNT(*) FROM meeting_activities ma JOIN meetings m ON m.id = ma.meeting_id '
         'WHERE ma.activity_id = a.id AND m.day > ?1 AND m.day <= ?2) AS recent '
         'FROM activities a ORDER BY a.id',
@@ -117,6 +125,7 @@ Future<SuggestionData> readSuggestions(
           name: r.read<String>('name'),
           parentId: r.readNullable<int>('parent_id'),
           parentName: activityNames[r.readNullable<int>('parent_id')],
+          icon: r.read<String>('icon'),
           recentCount: r.read<int>('recent'),
         ),
   ];
@@ -126,6 +135,10 @@ Future<SuggestionData> readSuggestions(
     pairs: pairs,
     groups: groups,
     activities: activities,
+    otherActivityNames: [
+      for (final QueryRow r in activityRows)
+        if (!r.read<bool>('is_selectable')) r.read<String>('name'),
+    ],
   );
 }
 
