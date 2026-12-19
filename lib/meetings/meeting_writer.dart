@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 
 import '../data/database.dart';
 import '../persons/person_rules.dart';
+import '../photos/photo_store.dart';
 import 'meeting_details.dart';
 import 'meeting_rules.dart';
 import 'search.dart';
@@ -65,6 +66,7 @@ class MeetingDraft {
     this.note = '',
     required this.people,
     required this.activities,
+    this.photos = const [],
   });
 
   /// `YYYY-MM-DD`, the calendar day (ADR-002).
@@ -76,6 +78,10 @@ class MeetingDraft {
   /// In the order they were chosen.
   final List<DraftPerson> people;
   final List<DraftActivity> activities;
+
+  /// Photos picked on the screen (ISSUE-017, 05_DESIGN/nowe-spotkanie.md #11a), already placed in the media directory
+  /// (`PhotoStore.place`) — paths relative to it, in the row's order. Written with the meeting, in its transaction.
+  final List<String> photos;
 }
 
 /// The draft breaks a rule; nothing was written. [problems] are told without any value from the data.
@@ -211,6 +217,9 @@ Future<int> saveNewMeeting(
           );
     }
     await step('note');
+
+    await insertMeetingPhotos(db, meetingId, draft.photos);
+    await step('photos');
     return meetingId;
   });
 }

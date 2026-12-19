@@ -10,6 +10,9 @@ import '../backup/restore_service.dart';
 import '../data/data_location.dart';
 import '../data/database.dart';
 import '../import/copy_documents.dart';
+import '../photos/photo_preparer.dart';
+import '../photos/photo_store.dart';
+import '../photos/platform_photo_preparer.dart';
 import 'activities_screen.dart';
 import 'data_state_screen.dart';
 import 'group_screen.dart';
@@ -19,6 +22,8 @@ import 'new_meeting_screen.dart';
 import 'person_meetings_screen.dart';
 import 'person_screen.dart';
 import 'persons_screen.dart';
+import 'photo_picker.dart';
+import 'photo_section.dart';
 import 'restore_notice.dart';
 import 'restore_screen.dart';
 import 'start_screen.dart';
@@ -55,6 +60,8 @@ class FriendsheetApp extends StatefulWidget {
     required this.backup,
     this.restore,
     this.reopen,
+    this.photoPicker = const SystemPhotoPicker(),
+    this.photoPreparer = const PlatformPhotoPreparer(),
   });
 
   final FriendsheetDatabase database;
@@ -71,6 +78,10 @@ class FriendsheetApp extends StatefulWidget {
 
   /// Opens the data again after a restore replaced it (`main.dart`).
   final Future<AppData> Function()? reopen;
+
+  /// The system photo picker and the native 2048 px copy (ISSUE-017); fakes in tests.
+  final PhotoPicker photoPicker;
+  final PhotoPreparer photoPreparer;
 
   @override
   State<FriendsheetApp> createState() => _FriendsheetAppState();
@@ -118,12 +129,24 @@ class _FriendsheetAppState extends State<FriendsheetApp> {
   // (ISSUE-012), a person to their groups and a group to its people (ISSUE-013) — are built by methods, so each can
   // reach the others.
 
+  /// Adding, showing and deleting photos (ISSUE-017) — over the database of the moment (a restore replaces it).
+  PhotoServices get _photos => PhotoServices(
+    store: PhotoStore(
+      database: _database,
+      mediaDir: widget.location.mediaDir,
+      stagingDir: photoStagingDir(widget.location),
+      preparer: widget.photoPreparer,
+    ),
+    picker: widget.photoPicker,
+  );
+
   Widget _meetingScreen(int id) => MeetingScreen(
     database: _database,
     meetingId: id,
     editScreen: (details) =>
         NewMeetingScreen(database: _database, editing: details),
     personScreen: _personScreen,
+    photos: _photos,
   );
 
   Widget _personScreen(int id) => PersonScreen(
@@ -137,6 +160,8 @@ class _FriendsheetAppState extends State<FriendsheetApp> {
     personScreen: _personScreen,
     twinsScreen: (_) => _personsScreen(twinsOnly: true),
     groupScreen: _groupScreen,
+    photos: _photos,
+    meetingScreen: _meetingScreen,
   );
 
   Widget _personsScreen({bool twinsOnly = false}) => PersonsScreen(
@@ -169,7 +194,8 @@ class _FriendsheetAppState extends State<FriendsheetApp> {
     Widget start() => StartScreen(
       database: _database,
       backup: _backup,
-      newMeetingScreen: (_) => NewMeetingScreen(database: _database),
+      newMeetingScreen: (_) =>
+          NewMeetingScreen(database: _database, photos: _photos),
       meetingScreen: _meetingScreen,
       personsScreen: (_) => _personsScreen(),
       activitiesScreen: (_) => ActivitiesScreen(database: _database),

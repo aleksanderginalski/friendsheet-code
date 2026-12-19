@@ -20,6 +20,8 @@ class MainActivity : FlutterActivity() {
         background = BackgroundChannel(applicationContext, messenger)
         // "Czas na działanie" for the bar with "Cofnij" (ISSUE-010).
         AccessibilityTime(applicationContext, messenger)
+        // The 2048 px JPEG without EXIF the app keeps of a picked photo (ISSUE-017, vault ADR-005).
+        PhotoPreparation(messenger)
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {

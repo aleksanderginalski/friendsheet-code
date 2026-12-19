@@ -43,11 +43,15 @@ class DataState {
 /// does not count. Changing this definition invalidates every fingerprint recorded before.
 ///
 /// [mediaFiles] is the list to count, from [listMediaFiles]; a backup passes the very list it archives, so a photo
-/// added or removed between counting and archiving cannot make the two disagree.
+/// added or removed between counting and archiving cannot make the two disagree. [mediaDigests] — the SHA-256 of those
+/// files from [digestMediaFiles] — spares reading every photo again: a backup fingerprints the current data and up to
+/// 30 day states against the same photos (ISSUE-017 step 0: 31 passes over the photos made a backup ~8× slower). The
+/// fingerprint is the same either way.
 Future<DataState> readDataState(
   GeneratedDatabase db, {
   required Directory mediaDir,
   List<File>? mediaFiles,
+  Map<String, List<int>>? mediaDigests,
 }) async {
   final _Sha256Stream hash = _Sha256Stream();
   final Map<String, int> counts = {};
@@ -96,14 +100,19 @@ Future<DataState> readDataState(
   }
 
   final List<File> media = mediaFiles ?? listMediaFiles(mediaDir);
+  final Map<String, List<int>> digests =
+      mediaDigests ??
+      (media.isEmpty ? const {} : await mediaDigester(mediaDir, media));
   hash
     ..addTag('M')
     ..addInt(media.length);
   for (final File file in media) {
-    final Digest content = await sha256.bind(file.openRead()).first;
+    final String path = mediaRelativePath(mediaDir, file);
+    final List<int> content =
+        digests[path] ?? (await sha256.bind(file.openRead()).first).bytes;
     hash
-      ..addText(mediaRelativePath(mediaDir, file))
-      ..addBytes(content.bytes);
+      ..addText(path)
+      ..addBytes(content);
   }
 
   return DataState(
@@ -115,6 +124,30 @@ Future<DataState> readDataState(
 }
 
 String _quote(String identifier) => '"${identifier.replaceAll('"', '""')}"';
+
+/// Computes the SHA-256 of photo files for [readDataState], by [mediaRelativePath].
+typedef MediaDigester =
+    Future<Map<String, List<int>>> Function(
+      Directory mediaDir,
+      List<File> files,
+    );
+
+/// How [readDataState] reads the photos' SHA-256 when it is not given them: in Dart by default — in tests, on a PC, in
+/// a background isolate and in the background backup's engine. The app's start sets the native one (ISSUE-017, D: the
+/// author chose (a) after step 0 — pure Dart took 8.6 s for 186 MB of photos on the emulator, native ~0.3 s). The
+/// fingerprint is the same: SHA-256 is SHA-256.
+MediaDigester mediaDigester = digestMediaFiles;
+
+/// The SHA-256 of each of [files] (from [listMediaFiles]), by [mediaRelativePath], in Dart — read once, for
+/// [readDataState]'s `mediaDigests`.
+Future<Map<String, List<int>>> digestMediaFiles(
+  Directory mediaDir,
+  List<File> files,
+) async => {
+  for (final File file in files)
+    mediaRelativePath(mediaDir, file):
+        (await sha256.bind(file.openRead()).first).bytes,
+};
 
 /// Photo files under [mediaDir], ordered by [mediaRelativePath] — the same list the fingerprint counts (links are not
 /// followed). Empty when the directory does not exist.

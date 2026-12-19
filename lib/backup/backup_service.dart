@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 
 import '../data/data_location.dart';
 import '../data/database.dart';
+import '../photos/photo_store.dart';
 import 'age/age.dart';
 import 'background.dart';
 import 'backup_archive.dart';
@@ -18,8 +19,8 @@ import 'backup_settings.dart';
 import 'data_stamp.dart';
 
 // The backup (ISSUE-006, vault ADR-004 and 04_ARCHITECTURE/backup-format.md), taken from Grobing's backup_service.dart
-// (its ISSUE-008 and ISSUE-010) without the photo sweep (photos come with ISSUE-017). New here: every backup first
-// records the day's state (backup_history.dart) and carries all of them.
+// (its ISSUE-008 and ISSUE-010); its photo sweep since ISSUE-017 (vault ADR-005). New here: every backup first records
+// the day's state (backup_history.dart) and carries all of them.
 
 /// Where the one-time setup is, for the progress line on screen (vault 05_DESIGN/konfiguracja-kopii.md, #8).
 enum BackupSetupStep { protectingKey, savingKey, savingBackup, firstBackup }
@@ -68,6 +69,15 @@ class BackupService {
   BackupHistory get history => BackupHistory(backupHistoryDir(location));
 
   Future<BackupSettings?> readSettings() => settings.read();
+
+  /// [sweepOrphanMedia], never failing the backup: a file that stays goes with the next sweep.
+  Future<void> _sweepMedia() async {
+    try {
+      await sweepOrphanMedia(database, location.mediaDir, now: _clock());
+    } on Object {
+      // The next sweep tries again.
+    }
+  }
 
   /// One-time setup: a new key, the key file protected with [passphrase], the backup file, then the first backup.
   /// Returns null when the author closes a "save as" window — nothing is configured then (a key file saved before that
@@ -162,6 +172,9 @@ class BackupService {
     _running = true;
     try {
       final DateTime createdAt = _clock().toUtc();
+      // Photo files without a row (deleted photos, interrupted additions) go first, under the data lock this backup
+      // holds — never a file a row names, never one younger than an hour (ISSUE-017, ADR-005).
+      await _sweepMedia();
       // Before the snapshot: a change after this point makes the stamps differ, so the next trigger backs it up — at
       // worst once too often, never once too few.
       final String stamp = await dataStamp(location);

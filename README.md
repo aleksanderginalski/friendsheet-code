@@ -173,6 +173,36 @@ była kopia** (`lib/backup/`, moduł z Grobinga plus historia). Decyzja i format
   `dart run tool/backup_check.dart fake <kopia.json> <folder> <testowe hasło>`. W najnowszym dniu brakuje 17 spotkań, a dzień wcześniej
   ma je wszystkie.
 
+## Zdjęcia
+
+Zdjęcia przy spotkaniu i przy osobie (ISSUE-017). Decyzja w vaulcie:
+[`ADR-005`](https://github.com/aleksanderginalski/friendsheet-vault/blob/main/04_ARCHITECTURE/decisions/ADR-005-photo-access-copy-and-consistency.md),
+wzór: Grobing (jego ADR-008).
+
+- **Wybór bez uprawnień:** systemowe okno wyboru zdjęć (Android Photo Picker przez `image_picker`, wersje przypięte), do 20 naraz.
+  Manifest nie dostaje żadnego `uses-permission`: ani do pamięci i zdjęć, ani do internetu.
+- **Aplikacja trzyma kopię dostępową, nie oryginał:** JPEG jakości 85, dłuższy bok najwyżej 2048 px, obrót zapisany w pikselach,
+  **bez EXIF**, więc bez daty, miejsca i modelu telefonu (`PhotoPreparation.kt`). Oryginał zostaje w galerii. Plik ma losową nazwę
+  `media/zdjecia/<32 znaki hex>.jpg`.
+- **Spójność z kopią zapasową:** przygotowane zdjęcie czeka w `photos-incoming/` obok `media/`, wchodzi do `media/` przed wierszem w bazie,
+  a usunięcie kasuje tylko wiersze. Plik bez wiersza zabiera sprzątanie pod blokadą danych — przed każdą kopią i przy starcie, tylko starszy
+  niż godzina (`lib/photos/photo_store.dart`).
+- **Odcisk danych liczy SHA-256 każdego zdjęcia.** W aplikacji robi to kod natywny (`MessageDigest`), bo w Darcie 186 MB zdjęć liczyło się
+  8,6 s na emulatorze, natywnie ok. 0,3–1 s. Kopia w tle liczy w Darcie, raz na kopię dla wszystkich stanów dni. Wartość odcisku jest ta
+  sama.
+- **Wymyślone zdjęcia na emulatorze:** obrazy rysowane w kodzie, nigdy zdjęcie z telefonu ani z sieci. Folder poza repozytorium:
+
+  ```sh
+  dart run tool/fake_photos.dart <folder> 8                       # 8 obrazów 3000 × 2250, co drugi pionowy
+  adb shell mkdir -p /sdcard/Pictures/Wymyslone
+  adb push <folder>/wymyslone-001.png /sdcard/Pictures/Wymyslone/  # każdy plik pod nową nazwą
+  adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/Wymyslone/wymyslone-001.png
+  ```
+- **Sprawdzenie na prawdziwej kopii — tylko na tym komputerze, w folderze poza repozytoriami:**
+  `dart run tool/photo_check.dart <plik kopii pierwszej wersji> <folder>`. Każde spotkanie i każda osoba dostaje wymyślone zdjęcie, każde
+  usunięcie z „Cofnij” daje ten sam odcisk, kopia zapisana i otwarta ma ten sam odcisk i te same pliki, import odmawia i znów przechodzi,
+  gdy zdjęć nie ma. Narzędzie wypisuje same liczby i odciski, a na końcu usuwa swój folder.
+
 ## Import z pierwszej wersji
 
 Aplikacja przenosi dane z kopii konta Firebase pierwszej wersji (`lib/import/`). Mapa pól jest w

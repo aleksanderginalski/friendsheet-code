@@ -187,7 +187,8 @@ Future<bool> _isEmpty(GeneratedDatabase db) async =>
     0;
 
 /// Records that no copy holds: made in this app (no `legacy_id`) or photos. None can exist before ISSUE-009 and
-/// ISSUE-017; until a task decides what a new import does with them, the import refuses rather than delete them.
+/// ISSUE-017; the import refuses rather than delete them — for photos the decision of ISSUE-017 (D1 = a, vault ADR-005):
+/// a photo counts once, as its `media` row, not once more for each link.
 Future<int> recordsMadeInThisApp(GeneratedDatabase db) async {
   int total = 0;
   for (final String table in const [
@@ -202,9 +203,7 @@ Future<int> recordsMadeInThisApp(GeneratedDatabase db) async {
       'SELECT COUNT(*) FROM $table WHERE legacy_id IS NULL',
     );
   }
-  for (final String table in const ['media', 'meeting_media', 'person_media']) {
-    total += await _count(db, 'SELECT COUNT(*) FROM $table');
-  }
+  total += await _count(db, 'SELECT COUNT(*) FROM media');
   return total;
 }
 

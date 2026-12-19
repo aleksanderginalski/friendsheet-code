@@ -173,11 +173,16 @@ Future<BackupManifest> writeEncryptedBackup({
   // One list of photo files for the fingerprints and the archive: a photo added between two listings would be
   // archived but not counted.
   final List<File> media = listMediaFiles(mediaDir);
+  // Every photo read once for all the fingerprints below (ISSUE-017 step 0).
+  final Map<String, List<int>> digests = await digestMediaFiles(
+    mediaDir,
+    media,
+  );
 
   // Counts and fingerprints read-only: the backup never writes to what it copies.
-  final DataState state = await _readState(snapshot, mediaDir, media);
+  final DataState state = await _readState(snapshot, mediaDir, media, digests);
   final List<BackupDayEntry> history = [
-    for (final DayState d in days) await _dayEntry(d, mediaDir, media),
+    for (final DayState d in days) await _dayEntry(d, mediaDir, media, digests),
   ];
 
   final List<BackupFileEntry> entries = [];
@@ -232,8 +237,9 @@ Future<BackupDayEntry> _dayEntry(
   DayState d,
   Directory mediaDir,
   List<File> media,
+  Map<String, List<int>> digests,
 ) async {
-  final DataState s = await _readState(d.file, mediaDir, media);
+  final DataState s = await _readState(d.file, mediaDir, media, digests);
   return BackupDayEntry(
     day: d.day,
     path: '$backupHistoryPrefix${d.day}.db',
@@ -247,15 +253,21 @@ Future<BackupDayEntry> _dayEntry(
 Future<DataState> _readState(
   File file,
   Directory mediaDir,
-  List<File> media,
-) async {
+  List<File> media, [
+  Map<String, List<int>>? digests,
+]) async {
   final Database raw = sqlite3.open(file.path, mode: OpenMode.readOnly);
   final ReadOnlyDatabase db = ReadOnlyDatabase(
     NativeDatabase.opened(raw),
     raw.userVersion,
   );
   try {
-    return await readDataState(db, mediaDir: mediaDir, mediaFiles: media);
+    return await readDataState(
+      db,
+      mediaDir: mediaDir,
+      mediaFiles: media,
+      mediaDigests: digests,
+    );
   } finally {
     await db.close();
   }

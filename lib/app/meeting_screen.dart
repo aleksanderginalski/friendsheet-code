@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 
@@ -8,9 +9,12 @@ import '../meetings/meeting_details.dart';
 import '../meetings/meeting_rules.dart';
 import '../meetings/notes.dart';
 import '../meetings/search.dart';
+import '../photos/photo_list.dart';
+import '../photos/photo_store.dart';
 import 'activity_icons.dart';
 import 'choice_tile.dart';
 import 'note_sheet.dart';
+import 'photo_section.dart';
 import 'polish.dart';
 import 'theme.dart';
 import 'undo_bar.dart';
@@ -22,9 +26,12 @@ sealed class MeetingScreenResult {
 
 /// The meeting was deleted; the list shows the bar with "Cofnij" (spotkanie.md #P8).
 class MeetingDeleted extends MeetingScreenResult {
-  const MeetingDeleted(this.snapshot);
+  const MeetingDeleted(this.snapshot, {this.mediaDir});
 
   final MeetingSnapshot snapshot;
+
+  /// Where the photos' files are: "Cofnij" refuses when one is gone (ISSUE-017).
+  final Directory? mediaDir;
 }
 
 /// A person was tapped: the list shows their meetings (spotkanie.md P-d — the person's own screen is ISSUE-012).
@@ -46,8 +53,12 @@ class MeetingScreen extends StatefulWidget {
     required this.meetingId,
     required this.editScreen,
     this.personScreen,
+    this.photos,
     this.clock = DateTime.now,
   });
+
+  /// The section "Zdjęcia" (#P17, ISSUE-017); without it the screen has none (tests of other parts).
+  final PhotoServices? photos;
 
   /// A person's screen (ISSUE-012, D2: #P4 → osoba.md). Without it a person shows their meetings on the list, as
   /// before (P-d).
@@ -152,18 +163,21 @@ class _MeetingScreenState extends State<MeetingScreen> {
   }
 
   Future<void> _delete(MeetingDetails details) async {
-    final int n = details.notes.length;
-    final String withNotes = n == 0
-        ? ''
-        : n == 1
-        ? ' razem z notatką'
-        : ' razem z $n notatkami';
+    final int photos = widget.photos == null
+        ? 0
+        : (await readMeetingPhotos(widget.database, details.id)).length;
+    if (!mounted) return;
     final bool? sure = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Usunąć spotkanie?'),
         content: Text(
-          '„${details.name.trim()}” (${details.day}) zniknie$withNotes. Osoby i aktywności zostają w dzienniku.',
+          meetingDeletionSentence(
+            name: details.name.trim(),
+            day: details.day,
+            notes: details.notes.length,
+            photos: photos,
+          ),
         ),
         actions: [
           TextButton(
@@ -185,7 +199,11 @@ class _MeetingScreenState extends State<MeetingScreen> {
         widget.database,
         details.id,
       );
-      if (mounted) Navigator.of(context).pop(MeetingDeleted(taken));
+      if (mounted) {
+        Navigator.of(
+          context,
+        ).pop(MeetingDeleted(taken, mediaDir: widget.photos?.mediaDir));
+      }
     } on MeetingNotFound {
       if (mounted) Navigator.of(context).pop();
     } on Object {
@@ -366,6 +384,20 @@ class _MeetingScreenState extends State<MeetingScreen> {
               ),
             ),
           ),
+          // #P17 (M1 — D3 of ISSUE-017): the last section, under the notes. In the showing mode (ISSUE-020) the photos
+          // stay, without "Dodaj zdjęcia".
+          if (widget.photos case final PhotoServices photos)
+            PhotoSection(
+              services: photos,
+              owner: MeetingPhotos(d.id),
+              enabled: !_deleting,
+              texts: PhotoOwnerTexts(
+                contextLine: '${d.name.trim()} · ${d.day}',
+                readerOwner: 'ze spotkania „${d.name.trim()}”',
+                deleteSentence:
+                    'Zdjęcie zniknie ze spotkania „${d.name.trim()}”. Oryginał w\u00a0galerii telefonu zostaje.',
+              ),
+            ),
         ],
       ),
     );
@@ -394,6 +426,39 @@ class _MeetingScreenState extends State<MeetingScreen> {
       ),
     ),
   );
+}
+
+/// #P7: „„Planszówki u Testyny” (2015-06-12) zniknie razem z 2 notatkami i 3 zdjęciami. Osoby i aktywności zostają
+/// w dzienniku, a oryginały zdjęć — w galerii telefonu.” (ISSUE-010, since ISSUE-017 with photos).
+String meetingDeletionSentence({
+  required String name,
+  required String day,
+  required int notes,
+  required int photos,
+}) {
+  final String withNotes = notes == 0
+      ? ''
+      : notes == 1
+      ? 'notatką'
+      : '$notes\u00a0notatkami';
+  final String withPhotos = photos == 0
+      ? ''
+      : photos == 1
+      ? 'zdjęciem'
+      : '$photos\u00a0zdjęciami';
+  final String what = [
+    withNotes,
+    withPhotos,
+  ].where((t) => t.isNotEmpty).join(' i\u00a0');
+  final String together = what.isEmpty
+      ? ''
+      : what == 'zdjęciem'
+      ? ' ze zdjęciem'
+      : ' razem z\u00a0$what';
+  final String rest = photos == 0
+      ? 'Osoby i\u00a0aktywności zostają w\u00a0dzienniku.'
+      : 'Osoby i\u00a0aktywności zostają w\u00a0dzienniku, a\u00a0${photos == 1 ? 'oryginał zdjęcia' : 'oryginały zdjęć'} — w\u00a0galerii telefonu.';
+  return '„$name” ($day) zniknie$together. $rest';
 }
 
 /// #P6: a note as a panel; the whole panel corrects it (P-g), ✎ in its corner says so. Copying is done in the sheet's

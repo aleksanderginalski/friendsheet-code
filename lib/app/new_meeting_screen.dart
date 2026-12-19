@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 
@@ -9,12 +10,14 @@ import '../meetings/meeting_rules.dart';
 import '../meetings/meeting_writer.dart';
 import '../meetings/search.dart';
 import '../meetings/suggestions.dart';
+import '../photos/photo_preparer.dart';
 import '../topics/topic_list.dart';
 import '../topics/topic_writer.dart';
 import 'activity_icons.dart';
 import 'choice_tile.dart';
 import 'lip_button.dart';
 import 'new_person_sheet.dart';
+import 'photo_section.dart';
 import 'polish.dart';
 import 'suggestion_row.dart';
 import 'theme.dart';
@@ -41,9 +44,14 @@ class NewMeetingScreen extends StatefulWidget {
     this.suggestions,
     this.savedPanelFor = const Duration(seconds: 4),
     this.editing,
+    this.photos,
   });
 
   final FriendsheetDatabase database;
+
+  /// "Zdjęcia · można później" (#11a, ISSUE-017 D4 = N-a); without it — and in the edit mode — the screen has no
+  /// such row.
+  final PhotoServices? photos;
 
   /// The meeting to correct; null — a new meeting.
   final MeetingDetails? editing;
@@ -82,6 +90,13 @@ class _NewMeetingScreenState extends State<NewMeetingScreen> {
   String? _saveError;
   bool _saved = false;
   String _savedSummary = '';
+
+  /// #11a (ISSUE-017): the photos picked here, prepared and waiting outside the media directory until the save moves
+  /// them in; how many are still being prepared, and what went wrong.
+  final List<_PickedPhoto> _photos = [];
+  int _preparing = 0;
+  int _prepared = 0;
+  String? _photoProblem;
 
   /// #13a (ISSUE-015): the open topics of the saved meeting's people; null — the panel #13 as before.
   List<QuestionGroup>? _question;
@@ -153,6 +168,12 @@ class _NewMeetingScreenState extends State<NewMeetingScreen> {
   @override
   void dispose() {
     _leaveTimer?.cancel();
+    // Photos picked but not saved: their prepared copies go (moved ones belong to a row, or to the sweep).
+    if (!_saved) {
+      for (final _PickedPhoto photo in _photos) {
+        if (photo.placed == null) unawaited(_deleteStaged(photo.staged));
+      }
+    }
     for (final TextEditingController c in [_who, _what, _name, _note]) {
       c.dispose();
     }
@@ -232,6 +253,8 @@ class _NewMeetingScreenState extends State<NewMeetingScreen> {
             _activities.isNotEmpty ||
             _name.text.isNotEmpty ||
             _note.text.isNotEmpty ||
+            _photos.isNotEmpty ||
+            _preparing > 0 ||
             _day != _Day.today ||
             _weight != meetingDefaultWeight;
 
@@ -421,11 +444,32 @@ class _NewMeetingScreenState extends State<NewMeetingScreen> {
       await _saveChanges(stored);
       return;
     }
+    // #11a: the photos move into the media directory before the meeting's transaction (ADR-005); a failed save keeps
+    // them placed for the next try, and a meeting never saved leaves them to the sweep.
+    final List<String> photoPaths = [];
+    final PhotoServices? services = widget.photos;
+    if (services != null) {
+      try {
+        for (final _PickedPhoto photo in _photos) {
+          photo.placed ??= await services.store.place(photo.staged);
+          photoPaths.add(photo.placed!);
+        }
+      } on Object {
+        if (mounted) {
+          setState(() {
+            _saving = false;
+            _saveError = 'nie zapisano spotkania. Spróbuj jeszcze raz.';
+          });
+        }
+        return;
+      }
+    }
     final MeetingDraft draft = MeetingDraft(
       day: calendarDay(_chosenDay),
       name: _name.text,
       weight: _weight,
       note: _note.text,
+      photos: photoPaths,
       people: [
         for (final p in _people)
           p.isNew ? _newPeople[p.id]! : ExistingPerson(p.id),
@@ -483,6 +527,8 @@ class _NewMeetingScreenState extends State<NewMeetingScreen> {
       _savedSummary = [
         '$n ${plural(n, 'osoba', 'osoby', 'osób')}',
         '$a ${plural(a, 'aktywność', 'aktywności', 'aktywności')}',
+        if (photoPaths.isNotEmpty)
+          '${photoPaths.length} ${plural(photoPaths.length, 'zdjęcie', 'zdjęcia', 'zdjęć')}',
         _dayWords(),
         if (fresh > 0)
           '$fresh ${plural(fresh, 'nowa osoba', 'nowe osoby', 'nowych osób')}',
@@ -657,6 +703,14 @@ class _NewMeetingScreenState extends State<NewMeetingScreen> {
                                 aside: 'można później',
                               ),
                               _noteField(),
+                              if (widget.photos != null) ...[
+                                _header(
+                                  context,
+                                  'Zdjęcia',
+                                  aside: 'można później',
+                                ),
+                                _photoRow(context, p),
+                              ],
                             ],
                             _moreSection(context, p),
                             // Room to bring a header to the top while choosing, even near the end of the screen.
@@ -1307,6 +1361,155 @@ class _NewMeetingScreenState extends State<NewMeetingScreen> {
     onChanged: (_) => setState(() {}),
   );
 
+  /// #11a: the picked photos as 72 dp thumbnails — a tap takes one off — the progress while they are prepared,
+  /// "Dodaj zdjęcia" and what went wrong.
+  Widget _photoRow(BuildContext context, FriendsheetPalette p) {
+    final ThemeData theme = Theme.of(context);
+    final int waiting = _preparing - _prepared;
+    final int n = _photos.length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (n > 0 || waiting > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 4, bottom: 4),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (int i = 0; i < n; i++)
+                  PhotoThumbnail(
+                    file: _photos[i].file(widget.photos!),
+                    size: 72,
+                    label: 'Zdjęcie ${i + 1} z\u00a0$n',
+                    hint: 'usunąć z\u00a0wyboru',
+                    badge: true,
+                    onTap: _saving || _saved ? null : () => _removePhoto(i),
+                  ),
+                for (int i = 0; i < waiting; i++)
+                  ExcludeSemantics(
+                    child: Container(
+                      width: 72,
+                      height: 72,
+                      decoration: BoxDecoration(
+                        color: p.surface,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      alignment: Alignment.center,
+                      child: SizedBox(
+                        width: 24,
+                        height: 24,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 3,
+                          color: p.primary,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        if (_preparing > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 24,
+                  height: 24,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 3,
+                    color: p.primary,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Przygotowuję zdjęcia: ${_prepared < _preparing ? _prepared + 1 : _preparing} z\u00a0$_preparing…',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: p.textMuted,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        Align(
+          alignment: Alignment.centerLeft,
+          // The icon under the labels' left edge, as "Dopisz notatkę" on the meeting's screen: the screen's margin is
+          // already 16 dp, so the button's own 12 dp go to 4.
+          child: TextButton.icon(
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.fromLTRB(4, 0, 12, 0),
+            ),
+            onPressed: _preparing > 0 || _saving || _saved
+                ? null
+                : () => unawaited(_addPhotos()),
+            icon: const Icon(Icons.add_photo_alternate_rounded, size: 20),
+            label: const Text('Dodaj zdjęcia'),
+          ),
+        ),
+        if (_photoProblem != null)
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              _photoProblem!,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.error,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// #11a: the system window, then every photo prepared on its own — a failed one does not stop the rest, a full phone
+  /// does (zdjecia.md #Z4, #Z6).
+  Future<void> _addPhotos() async {
+    final PhotoServices? services = widget.photos;
+    if (services == null) return;
+    final List<File> picked = await services.picker.pickMany();
+    if (picked.isEmpty || !mounted) return;
+    setState(() {
+      _preparing = picked.length;
+      _prepared = 0;
+      _photoProblem = null;
+    });
+    final Map<PhotoFailure, int> failed = {};
+    for (final File file in picked) {
+      try {
+        if (!failed.containsKey(PhotoFailure.noSpace)) {
+          final File staged = await services.store.prepare(file);
+          if (mounted && !_saved) {
+            setState(() => _photos.add(_PickedPhoto(staged)));
+          } else {
+            await _deleteStaged(staged);
+          }
+        }
+      } on PhotoPreparationFailed catch (e) {
+        failed[e.reason] = (failed[e.reason] ?? 0) + 1;
+      } on Object {
+        failed[PhotoFailure.failed] = (failed[PhotoFailure.failed] ?? 0) + 1;
+      } finally {
+        await services.picker.discard(file);
+        if (mounted) setState(() => _prepared++);
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      _preparing = 0;
+      _photoProblem = addProblem(failed);
+    });
+  }
+
+  void _removePhoto(int i) {
+    final _PickedPhoto photo = _photos[i];
+    setState(() => _photos.removeAt(i));
+    if (photo.placed == null) unawaited(_deleteStaged(photo.staged));
+  }
+
   /// #12.
   Widget _moreSection(BuildContext context, FriendsheetPalette p) {
     final ThemeData theme = Theme.of(context);
@@ -1390,9 +1593,11 @@ class _NewMeetingScreenState extends State<NewMeetingScreen> {
     final bool changed = _changed;
     final String? why = !changed
         ? 'Bez zmian.'
-        : missing.isEmpty
-        ? null
-        : 'Brakuje: ${missing.join(', ')}';
+        : missing.isNotEmpty
+        ? 'Brakuje: ${missing.join(', ')}'
+        : _preparing > 0
+        ? 'Przygotowuję zdjęcia'
+        : null;
     final String label = _isEdit ? 'Zapisz zmiany' : 'Zapisz spotkanie';
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -1426,7 +1631,12 @@ class _NewMeetingScreenState extends State<NewMeetingScreen> {
             LipButton.filled(
               label: label,
               semanticsLabel: why == null ? null : '$label. $why',
-              onPressed: changed && missing.isEmpty && !_saving && !_saved
+              onPressed:
+                  changed &&
+                      missing.isEmpty &&
+                      _preparing == 0 &&
+                      !_saving &&
+                      !_saved
                   ? () => unawaited(_save())
                   : null,
             ),
@@ -1521,3 +1731,23 @@ class _NewMeetingScreenState extends State<NewMeetingScreen> {
 
 String _capitalised(String text) =>
     text.isEmpty ? text : text[0].toUpperCase() + text.substring(1);
+
+/// A photo picked on "Nowe spotkanie" (#11a): its prepared copy, and — once a save moved it in — its path in the media
+/// directory.
+class _PickedPhoto {
+  _PickedPhoto(this.staged);
+
+  final File staged;
+  String? placed;
+
+  File file(PhotoServices services) =>
+      placed == null ? staged : File('${services.mediaDir.path}/$placed');
+}
+
+Future<void> _deleteStaged(File file) async {
+  try {
+    if (await file.exists()) await file.delete();
+  } on FileSystemException {
+    // The start empties the staging directory anyway.
+  }
+}

@@ -151,11 +151,12 @@ class _MeetingListState extends State<MeetingList> {
     if (!mounted) return;
     widget.onChanged();
     switch (result) {
-      case MeetingDeleted(:final snapshot):
+      case MeetingDeleted(:final snapshot, :final mediaDir):
         unawaited(
           showUndoBar(
             messenger,
             database: widget.database,
+            mediaDir: mediaDir,
             message: 'Usunięto „${snapshot.meeting.name.trim()}”.',
             snapshot: snapshot,
             onRestored: widget.onChanged,

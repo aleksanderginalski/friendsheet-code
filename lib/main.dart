@@ -15,17 +15,25 @@ import 'backup/backup_settings.dart';
 import 'backup/restore_service.dart';
 import 'backup/restore_swap.dart';
 import 'data/data_location.dart';
+import 'data/data_state.dart';
 import 'data/database.dart';
 import 'data/pre_update_snapshot.dart';
 import 'import/copy_documents.dart';
+import 'photos/photo_store.dart';
+import 'photos/platform_photo_preparer.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   LicenseRegistry.addLicense(_nunitoLicence);
+  // The photos' SHA-256 for the fingerprint natively in this engine ("Stan danych", the import's check); a background
+  // isolate and the background backup keep the Dart one (ISSUE-017).
+  mediaDigester = platformMediaDigests;
   final DataLocation location = DataLocation.inDirectory(
     await getApplicationSupportDirectory(),
   );
   final Directory cache = await getTemporaryDirectory();
+  // Nothing is being added at the start: photos prepared but never placed (an addition killed half-way) go now.
+  await clearPhotoStaging(location);
   final AppData data = await openAppData(location, cache);
   runApp(
     FriendsheetApp(
@@ -77,6 +85,9 @@ Future<AppData> openAppData(DataLocation location, Directory cache) async {
   // The start is a trigger too (ISSUE-006): it catches any change that no write notified — after a restore, the restored
   // data. In the background, so the first screen does not wait for it.
   unawaited(backup.requestBackgroundOnStart());
+  // Photo files without a row go at the start too, under the data lock (ISSUE-017, ADR-005); a backup holding the lock
+  // sweeps them itself.
+  unawaited(_sweepPhotosAtStart(database, location, background));
   return AppData(
     database: database,
     backup: backup,
@@ -89,6 +100,23 @@ Future<AppData> openAppData(DataLocation location, Directory cache) async {
       lock: background,
     ),
   );
+}
+
+Future<void> _sweepPhotosAtStart(
+  FriendsheetDatabase database,
+  DataLocation location,
+  DataLock lock,
+) async {
+  try {
+    if (!await lock.tryAcquire()) return;
+    try {
+      await sweepOrphanMedia(database, location.mediaDir);
+    } finally {
+      await lock.release();
+    }
+  } on Object {
+    // The next sweep — before a backup or at the next start — tries again.
+  }
 }
 
 /// The database in the app's private support directory ([DataLocation]), opened and checked.

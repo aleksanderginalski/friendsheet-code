@@ -17,7 +17,9 @@ import 'choice_tile.dart';
 import 'group_screen.dart';
 import 'group_sheets.dart';
 import 'pair_sheet.dart';
+import 'person_photos.dart';
 import 'person_sheets.dart';
+import 'photo_section.dart';
 import 'polish.dart';
 import 'switch_reminder.dart';
 import 'theme.dart';
@@ -69,8 +71,16 @@ class PersonScreen extends StatefulWidget {
     this.personScreen,
     this.twinsScreen,
     this.groupScreen,
+    this.photos,
+    this.meetingScreen,
     this.clock = DateTime.now,
   });
+
+  /// The person's photos (#R20, ISSUE-017); without it the screen has none (tests of other parts).
+  final PhotoServices? photos;
+
+  /// A meeting's screen — "Pokaż spotkanie" under a photo of the person's meetings (#R20, Z-b).
+  final Widget Function(int meetingId)? meetingScreen;
 
   final FriendsheetDatabase database;
   final int personId;
@@ -445,6 +455,16 @@ class _PersonScreenState extends State<PersonScreen> {
                       ),
                   ],
           ),
+          // #R20 (ISSUE-017, D2 = Z-b): under "Spotkania razem", over the birthday — the person's photos and the photos
+          // of their meetings.
+          if (widget.photos case final PhotoServices photos)
+            PersonPhotoSection(
+              services: photos,
+              personId: d.id,
+              fullName: d.fullName,
+              enabled: !_busy,
+              meetingScreen: widget.meetingScreen,
+            ),
           // #R5
           _InfoRow(
             icon: Icons.cake_rounded,

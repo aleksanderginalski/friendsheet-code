@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../data/database.dart';
@@ -15,17 +17,19 @@ const Duration infoBarTime = Duration(seconds: 4);
 /// [message] and "Cofnij" for [undoBarTime], or as long as "Czas na działanie" asks; with a screen reader on it stays
 /// until it is touched (WCAG 2.2 SC 2.2.1). Flutter 3.41 keeps every bar with an action until it is touched
 /// (`SnackBar.persist` defaults to true then), so the time is given here. "Cofnij" puts back what [snapshot] took, then
-/// [onRestored]; when that fails, the bar says so and points to the restore.
+/// [onRestored]; when that fails — also when a photo's file in [mediaDir] is gone (ISSUE-017) — the bar says so and
+/// points to the restore.
 Future<void> showUndoBar(
   ScaffoldMessengerState messenger, {
   required FriendsheetDatabase database,
   required String message,
   required MeetingSnapshot snapshot,
+  Directory? mediaDir,
   VoidCallback? onRestored,
 }) => _showUndo(
   messenger,
   message: message,
-  restore: () => restoreMeeting(database, snapshot),
+  restore: () => restoreMeeting(database, snapshot, mediaDir: mediaDir),
   restored: 'Przywrócono spotkanie.',
   failed:
       'Nie udało się przywrócić spotkania. Jest w kopii: ⋮ → Odtwórz z kopii.',
