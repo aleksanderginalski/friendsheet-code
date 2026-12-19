@@ -346,7 +346,7 @@ class ActivityTile extends StatelessWidget {
                 bottom: 0,
                 width: 44,
                 child: CustomPaint(
-                  painter: _TreeLine(last: row.lastChild, color: p.divider),
+                  painter: TreeLine(last: row.lastChild, color: p.divider),
                 ),
               ),
             ConstrainedBox(
@@ -408,8 +408,8 @@ class ActivityTile extends StatelessWidget {
 
 /// The line of the tree before a child (#A5): down the children of a parent, across to the disc; the last child — "L".
 /// Decoration: the tree is told by the indent and the screen reader's "w: Sport".
-class _TreeLine extends CustomPainter {
-  const _TreeLine({required this.last, required this.color});
+class TreeLine extends CustomPainter {
+  const TreeLine({required this.last, required this.color});
 
   final bool last;
   final Color color;
@@ -427,5 +427,5 @@ class _TreeLine extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_TreeLine old) => old.last != last || old.color != color;
+  bool shouldRepaint(TreeLine old) => old.last != last || old.color != color;
 }

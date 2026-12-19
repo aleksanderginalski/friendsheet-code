@@ -22,6 +22,7 @@ import 'persons_screen.dart';
 import 'restore_notice.dart';
 import 'restore_screen.dart';
 import 'start_screen.dart';
+import 'stats_screen.dart';
 import 'theme.dart';
 
 /// Everything that holds the open database — built at the start and again after a restore (`main.dart`).
@@ -172,6 +173,8 @@ class _FriendsheetAppState extends State<FriendsheetApp> {
       meetingScreen: _meetingScreen,
       personsScreen: (_) => _personsScreen(),
       activitiesScreen: (_) => ActivitiesScreen(database: _database),
+      statsScreen: (_) =>
+          StatsScreen(database: _database, personScreen: _personScreen),
       dataStateScreen: (_) => dataState(),
       restoreScreen: restore == null || widget.reopen == null
           ? null

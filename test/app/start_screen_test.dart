@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:friendsheet/app/polish.dart';
 import 'package:friendsheet/app/start_screen.dart';
@@ -70,6 +71,7 @@ void main() {
       clock: () => now,
       dataStateScreen: (_) => const Scaffold(body: Text('Stan danych — ekran')),
       personsScreen: (_) => const Scaffold(body: Text('Osoby — ekran')),
+      statsScreen: (_) => const Scaffold(body: Text('Statystyki — ekran')),
       newMeetingScreen:
           newMeeting ??
           (_) => const Scaffold(body: Text('Nowe spotkanie — ekran')),
@@ -214,6 +216,58 @@ void main() {
       await tester.tap(find.text('Osoby'));
       await tester.pumpAndSettle();
       expect(find.text('Osoby — ekran'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'ISSUE-016 D1 = E-a: "Statystyki" in the bar left of "Osoby" opens the statistics',
+    (tester) async {
+      await open(tester);
+      expect(find.widgetWithText(TextButton, 'Statystyki'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('Statystyki')).dx,
+        lessThan(tester.getTopLeft(find.text('Osoby')).dx),
+      );
+      await tester.tap(find.text('Statystyki'));
+      await tester.pumpAndSettle();
+      expect(find.text('Statystyki — ekran'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'ISSUE-016 (ui review): at 200 % the words in the bar grow with the screen — not the 134 % of a title — and drop '
+    'their icons when both do not fit; at 100 % they keep them',
+    (tester) async {
+      Future<void> pump(double scale) async {
+        phone(tester);
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpWidget(
+          MediaQuery(
+            data: MediaQueryData.fromView(
+              tester.view,
+            ).copyWith(textScaler: TextScaler.linear(scale)),
+            child: app(),
+          ),
+        );
+        await settleIo(tester);
+      }
+
+      await pump(1);
+      expect(find.byIcon(Icons.bar_chart_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.group_rounded), findsOneWidget);
+
+      await pump(2);
+      expect(tester.takeException(), isNull);
+      for (final String word in ['Statystyki', 'Osoby']) {
+        final RenderParagraph text = tester.renderObject(find.text(word));
+        expect(text.textScaler.scale(10), 20, reason: word);
+      }
+      // The test font draws every letter 1 em wide: the two words alone are wider than the bar, so no icons.
+      expect(find.byIcon(Icons.bar_chart_rounded), findsNothing);
+      expect(find.byIcon(Icons.group_rounded), findsNothing);
+      await tester.tap(find.text('Statystyki'));
+      await tester.pumpAndSettle();
+      expect(find.text('Statystyki — ekran'), findsOneWidget);
     },
   );
 

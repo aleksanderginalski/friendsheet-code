@@ -235,6 +235,35 @@ void main() {
     },
   );
 
+  // ISSUE-016 (warunek 9): the statistics only read — no write of any kind in lib/stats/.
+  test('the statistics have no way to write to the database', () {
+    final List<File> files = Directory('lib/stats')
+        .listSync()
+        .whereType<File>()
+        .where((f) => f.path.endsWith('.dart'))
+        .toList();
+    expect(files, isNotEmpty);
+    for (final File f in files) {
+      final String code = _read(f.path);
+      for (final String write in [
+        '.into(',
+        '.update(',
+        '.delete(',
+        'customStatement',
+        'customUpdate',
+        'customInsert',
+        'transaction(',
+        'batch(',
+        RegExp(r'\b(INSERT|UPDATE|DELETE|REPLACE|DROP|ALTER|CREATE)\b').pattern,
+      ]) {
+        final bool found = write.startsWith(r'\b')
+            ? RegExp(write).hasMatch(code)
+            : code.contains(write);
+        expect(found, isFalse, reason: '${f.path}: $write');
+      }
+    }
+  });
+
   // ISSUE-006: the backup's crypto is pinned exactly, like Grobing's — a new version is a reviewed change, gated by
   // the official age vectors and CLI, never a `pub upgrade`.
   test('the backup\'s crypto packages are pinned exactly', () {

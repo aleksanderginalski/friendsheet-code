@@ -37,8 +37,12 @@ class StartScreen extends StatefulWidget {
     this.meetingScreen,
     this.personsScreen,
     this.activitiesScreen,
+    this.statsScreen,
     this.clock = DateTime.now,
   });
+
+  /// Builds the statistics (ISSUE-016, D1 = E-a — "Statystyki" in the bar, left of "Osoby"); without it no button.
+  final WidgetBuilder? statsScreen;
 
   /// Builds the tree of activities (ISSUE-014, D6 = W-a — the first item of ⋮); without it the menu has no such item.
   final WidgetBuilder? activitiesScreen;
@@ -182,14 +186,28 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
     final ColorScheme colors = theme.colorScheme;
     return Scaffold(
       appBar: AppBar(
+        // #S1: the bar has no title, so its buttons stand in the title's place — there they know the width they have
+        // and drop their icons when both do not fit (ISSUE-016, ekran-startowy.md S1; qa: at 200 % on 360 dp they did
+        // not).
+        titleSpacing: 0,
+        title: _BarButtons(
+          // The phone's text size, read above the bar: the bar caps its title at 134 % (Flutter 3.41.1,
+          // _kMaxTitleTextScaleFactor), and "Osoby" next to ⋮ never was a title (ui review 2026-12-19).
+          textScaler: MediaQuery.textScalerOf(context),
+          buttons: [
+            // ISSUE-016 D1 = E-a: the statistics one tap away, left of "Osoby" (ekran-startowy.md → Navigation).
+            if (widget.statsScreen case final WidgetBuilder stats)
+              (
+                'Statystyki',
+                Icons.bar_chart_rounded,
+                () => unawaited(_open(stats)),
+              ),
+            // ISSUE-012 D2 = E-b: the people one tap away, next to ⋮ (lista-osob.md → Navigation).
+            if (widget.personsScreen case final WidgetBuilder persons)
+              ('Osoby', Icons.group_rounded, () => unawaited(_open(persons))),
+          ],
+        ),
         actions: [
-          // #S1, ISSUE-012 D2 = E-b: the people one tap away, next to ⋮ (lista-osob.md → Navigation).
-          if (widget.personsScreen case final WidgetBuilder persons)
-            TextButton.icon(
-              onPressed: () => unawaited(_open(persons)),
-              icon: const Icon(Icons.group_rounded, size: 20),
-              label: const Text('Osoby'),
-            ),
           PopupMenuButton<_Menu>(
             tooltip: 'Więcej',
             onSelected: (item) => _open(switch (item) {
@@ -331,3 +349,70 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
 }
 
 enum _Menu { activities, dataState, restore }
+
+/// #S1's text buttons, right-aligned in the space left of ⋮: with their icons while all of them fit, without when not
+/// — the words stay always (ekran-startowy.md S1, the rule of "Dodaj" in lista-osob.md); if even the words do not fit,
+/// the row shrinks rather than overflow.
+class _BarButtons extends StatelessWidget {
+  const _BarButtons({required this.buttons, required this.textScaler});
+
+  final List<(String, IconData, VoidCallback)> buttons;
+
+  /// The screen's text size, not the bar title's capped one.
+  final TextScaler textScaler;
+
+  /// Material 3 text button with an icon: 12 dp before, 8 between the 20 dp icon and the label, 16 after.
+  static const double _withIcon = 12 + 20 + 8 + 16;
+
+  @override
+  Widget build(BuildContext context) {
+    if (buttons.isEmpty) return const SizedBox.shrink();
+    final TextStyle? style = TextButtonTheme.of(
+      context,
+    ).style?.textStyle?.resolve(const {});
+    final TextScaler scaler = textScaler;
+    double width(String label) {
+      final TextPainter painter = TextPainter(
+        text: TextSpan(text: label, style: style),
+        textDirection: TextDirection.ltr,
+        textScaler: scaler,
+        maxLines: 1,
+      )..layout();
+      final double w = painter.width;
+      painter.dispose();
+      return w;
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final double words = buttons.fold(0, (sum, b) => sum + width(b.$1));
+        final bool icons =
+            words + buttons.length * _withIcon <= constraints.maxWidth;
+        return MediaQuery(
+          data: MediaQuery.of(context).copyWith(textScaler: scaler),
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerRight,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final (String label, IconData icon, VoidCallback onTap)
+                      in buttons)
+                    icons
+                        ? TextButton.icon(
+                            onPressed: onTap,
+                            icon: Icon(icon, size: 20),
+                            label: Text(label),
+                          )
+                        : TextButton(onPressed: onTap, child: Text(label)),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
