@@ -48,7 +48,7 @@ Future<bool> askToShow(BuildContext context) async =>
         scrollable: true,
         content: const Text(
           'Znikną notatki, tematy do rozmowy, ksywki, wagi spotkań i\u00a0statystyki. Zostaną spotkania, także '
-          'zaplanowane, osoby z\u00a0urodzinami, pary, grupy i\u00a0zdjęcia. Niczego nie da się zmienić.\n\n'
+          'zaplanowane, osoby z\u00a0urodzinami i\u00a0awatarami, pary, grupy i\u00a0zdjęcia. Niczego nie da się zmienić.\n\n'
           'Na telewizorze: najpierw włącz pokazywanie, potem połącz telefon i\u00a0obróć go poziomo. Wycisz '
           'powiadomienia, bo też je widać. Ekran nie zgaśnie sam.',
         ),

@@ -59,7 +59,7 @@ void main() {
           suggestions: () async => data,
         ),
       );
-      final Finder what = find.widgetWithText(TextField, 'Wpisz aktywność');
+      final Finder what = findField('Wpisz aktywność');
       await reveal(tester, what);
       await tester.tap(what);
       await tester.pumpAndSettle();

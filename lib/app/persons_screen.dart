@@ -413,9 +413,10 @@ class _PersonsScreenState extends State<PersonsScreen> {
               textInputAction: TextInputAction.search,
               decoration: InputDecoration(
                 hintText: Showing.of(context)
-                    ? 'Szukaj: imię albo nazwisko'
-                    : 'Szukaj: imię, nazwisko albo ksywka',
+                    ? 'Imię albo nazwisko'
+                    : 'Imię, nazwisko, ksywka',
                 hintMaxLines: 2,
+                maintainHintSize: false,
                 prefixIcon: const Icon(Icons.search_rounded),
                 suffixIcon: _query.text.isEmpty
                     ? null

@@ -31,11 +31,13 @@ import '../support/screen_helpers.dart';
 // dialog O6), the app reopened on "Stan danych" with the notice #1a, refusals, "back" blocked during a step (O11), touch
 // targets and contrast, large text. Made-up data and passphrases only.
 
-class _V2 extends FriendsheetDatabase {
-  _V2(super.executor);
+const int _now = FriendsheetDatabase.currentSchemaVersion;
+
+class _Next extends FriendsheetDatabase {
+  _Next(super.executor);
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => _now + 1;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -97,22 +99,26 @@ void main() {
     }
   });
 
-  RestoreService restoreFor(FriendsheetDatabase db, {int schemaVersion = 1}) =>
-      RestoreService(
-        dataDir: data,
-        database: db,
-        settings: BackupSettingsStore(File('${data.path}/backup.json')),
-        documents: docs,
-        backupDocuments: drive,
-        lock: lock,
-        schemaVersion: schemaVersion,
-        openDatabase: schemaVersion == 2 ? (f) => _V2(NativeDatabase(f)) : null,
-      );
+  RestoreService restoreFor(
+    FriendsheetDatabase db, {
+    int schemaVersion = _now,
+  }) => RestoreService(
+    dataDir: data,
+    database: db,
+    settings: BackupSettingsStore(File('${data.path}/backup.json')),
+    documents: docs,
+    backupDocuments: drive,
+    lock: lock,
+    schemaVersion: schemaVersion,
+    openDatabase: schemaVersion != _now
+        ? (f) => _Next(NativeDatabase(f))
+        : null,
+  );
 
   BackupService backupFor(FriendsheetDatabase db) =>
       backupServiceIn(tmp, db, drive, lock: lock);
 
-  Widget app({int schemaVersion = 1, BirthdayWidget? birthdays}) =>
+  Widget app({int schemaVersion = _now, BirthdayWidget? birthdays}) =>
       FriendsheetApp(
         birthdays: birthdays,
         database: live,
@@ -739,13 +745,13 @@ void main() {
       phone(tester);
       await tester.runAsync(() => phoneWith(data_: false));
       final TestBackup b = await oneDay(tester);
-      await tester.pumpWidget(app(schemaVersion: 2));
+      await tester.pumpWidget(app(schemaVersion: _now + 1));
       await toStep1(tester, b);
       await openBackup(tester);
       await expectShown(
         tester,
         find.textContaining(
-          'Ten stan ma starszą wersję bazy (1). Aplikacja przeniesie dane do wersji 2',
+          'Ten stan ma starszą wersję bazy ($_now). Aplikacja przeniesie dane do wersji ${_now + 1}',
         ),
       );
     },

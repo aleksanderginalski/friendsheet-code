@@ -97,11 +97,11 @@ Future<int> _scalar(FriendsheetDatabase db, String sql) async =>
 void main() {
   group('opening', () {
     test(
-      'a new database has user_version 1, the 15 tables and 2 indexes of the model, foreign keys on',
+      'a new database has user_version 2, the 16 tables and 2 indexes of the model, foreign keys on',
       () async {
         final FriendsheetDatabase db = _memory();
 
-        expect(await _scalar(db, 'PRAGMA user_version'), 1);
+        expect(await _scalar(db, 'PRAGMA user_version'), 2);
         expect(await _scalar(db, 'PRAGMA foreign_keys'), 1);
         final List<String> tables =
             (await db
@@ -114,6 +114,7 @@ void main() {
                 .toList();
         expect(tables, [
           'activities',
+          'avatars',
           'friend_groups',
           'group_members',
           'media',
@@ -159,7 +160,7 @@ void main() {
           final sqlite.Database raw = sqlite.sqlite3.open(file.path)
             ..execute('CREATE TABLE sentinel (x TEXT)')
             ..execute("INSERT INTO sentinel VALUES ('wiersz kontrolny')")
-            ..execute('PRAGMA user_version = 2');
+            ..execute('PRAGMA user_version = 3');
           raw.close();
 
           final FriendsheetDatabase db = FriendsheetDatabase(
@@ -173,7 +174,7 @@ void main() {
 
           final sqlite.Database after = sqlite.sqlite3.open(file.path);
           try {
-            expect(after.select('PRAGMA user_version').single.values.single, 2);
+            expect(after.select('PRAGMA user_version').single.values.single, 3);
             expect(
               after.select('SELECT x FROM sentinel').single['x'],
               'wiersz kontrolny',
@@ -195,7 +196,7 @@ void main() {
         () async {
           // The last thing created is the index meeting_persons_person (indexes come after the tables, and drift
           // creates them without IF NOT EXISTS). An object of that name already in the file makes that step fail after
-          // all 15 tables were created — the transaction must take them back.
+          // all 16 tables were created — the transaction must take them back.
           final sqlite.Database raw = sqlite.sqlite3.open(file.path)
             ..execute('CREATE TABLE sentinel (x TEXT)')
             ..execute('CREATE INDEX meeting_persons_person ON sentinel (x)');
@@ -229,7 +230,7 @@ void main() {
       );
 
       test(
-        'a created file opens again as version 1 with the same tables',
+        'a created file opens again as version 2 with the same tables',
         () async {
           FriendsheetDatabase db = FriendsheetDatabase(NativeDatabase(file));
           await _meeting(db);
@@ -237,7 +238,7 @@ void main() {
 
           db = FriendsheetDatabase(NativeDatabase(file));
           try {
-            expect(await _scalar(db, 'PRAGMA user_version'), 1);
+            expect(await _scalar(db, 'PRAGMA user_version'), 2);
             expect(await _scalar(db, 'SELECT count(*) FROM meetings'), 1);
           } finally {
             await db.close();

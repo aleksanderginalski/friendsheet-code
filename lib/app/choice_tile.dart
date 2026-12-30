@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../avatar/avatar_look.dart';
+import 'avatar_view.dart';
 import 'theme.dart';
 
 /// The choice tile of style D (vault 05_DESIGN/brand/style.md → Spacing and shapes, ISSUE-009): a day, a person, an
@@ -27,7 +29,12 @@ class ChoiceTile extends StatelessWidget {
     this.maxLines = 1,
     this.expanded = false,
     this.subtitle,
+    this.picture,
   });
+
+  /// A picture over the label — a look of the avatar's creator (awatar.md #V4, ISSUE-033). The ✓ stands in the corner,
+  /// so choosing does not change the tile's size.
+  final Widget? picture;
 
   /// A tile of a grid — a month or a day of the birthday's sheet (osoba.md #R11, ISSUE-012): it fills its cell, the
   /// label stands in the middle and the ✓ is small, so "mar ✓" fits a cell of about 51 dp.
@@ -103,6 +110,8 @@ class ChoiceTile extends StatelessWidget {
               padding: WidgetStatePropertyAll(
                 compact
                     ? const EdgeInsets.symmetric(horizontal: 2, vertical: 8)
+                    : picture != null
+                    ? const EdgeInsets.all(8)
                     : EdgeInsets.fromLTRB(leading == null ? 14 : 8, 8, 12, 8),
               ),
               shape: const WidgetStatePropertyAll(
@@ -118,64 +127,106 @@ class ChoiceTile extends StatelessWidget {
               backgroundBuilder: (context, states, child) =>
                   _face(p, states, still, ink, child),
             ),
-            child: Row(
-              mainAxisSize: expanded ? MainAxisSize.max : MainAxisSize.min,
-              children: [
-                if (leading != null) ...[
-                  ExcludeSemantics(child: leading!),
-                  const SizedBox(width: 8),
-                ],
-                Flexible(
-                  fit: expanded ? FlexFit.tight : FlexFit.loose,
-                  child: subtitle == null
-                      ? Text(
-                          label,
-                          semanticsLabel: semanticsLabel,
-                          overflow: expanded ? null : TextOverflow.ellipsis,
-                          maxLines: expanded ? null : maxLines,
-                        )
-                      : Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(label, semanticsLabel: semanticsLabel),
-                            // With its own label the tile says the second line there, once.
-                            ExcludeSemantics(
-                              excluding: semanticsLabel != null,
-                              child: Text(
-                                subtitle!,
-                                style: style?.copyWith(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                  color: selected ? p.onSelected : p.textMuted,
-                                ),
+            child: picture != null
+                ? _pictured(p)
+                : Row(
+                    mainAxisSize: expanded
+                        ? MainAxisSize.max
+                        : MainAxisSize.min,
+                    children: [
+                      if (leading != null) ...[
+                        ExcludeSemantics(child: leading!),
+                        const SizedBox(width: 8),
+                      ],
+                      Flexible(
+                        fit: expanded ? FlexFit.tight : FlexFit.loose,
+                        child: subtitle == null
+                            ? Text(
+                                label,
+                                semanticsLabel: semanticsLabel,
+                                overflow: expanded
+                                    ? null
+                                    : TextOverflow.ellipsis,
+                                maxLines: expanded ? null : maxLines,
+                              )
+                            : Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(label, semanticsLabel: semanticsLabel),
+                                  // With its own label the tile says the second line there, once.
+                                  ExcludeSemantics(
+                                    excluding: semanticsLabel != null,
+                                    child: Text(
+                                      subtitle!,
+                                      style: style?.copyWith(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                        color: selected
+                                            ? p.onSelected
+                                            : p.textMuted,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
-                            ),
-                          ],
+                      ),
+                      if (trailing != null) ...[
+                        const SizedBox(width: 6),
+                        // With its own label (a group's size, "nowa"), the tile says it once, in the label.
+                        ExcludeSemantics(
+                          excluding: semanticsLabel != null,
+                          child: trailing!,
                         ),
-                ),
-                if (trailing != null) ...[
-                  const SizedBox(width: 6),
-                  // With its own label (a group's size, "nowa"), the tile says it once, in the label.
-                  ExcludeSemantics(
-                    excluding: semanticsLabel != null,
-                    child: trailing!,
+                      ],
+                      if (selected) ...[
+                        SizedBox(width: compact ? 2 : 6),
+                        Icon(
+                          selectedIcon,
+                          size: compact ? 14 : 20,
+                          color: p.selectedBorder,
+                        ),
+                      ],
+                    ],
                   ),
-                ],
-                if (selected) ...[
-                  SizedBox(width: compact ? 2 : 6),
-                  Icon(
-                    selectedIcon,
-                    size: compact ? 14 : 20,
-                    color: p.selectedBorder,
-                  ),
-                ],
-              ],
-            ),
           ),
         ),
       ),
     );
   }
+
+  Widget _pictured(FriendsheetPalette p) => Stack(
+    children: [
+      Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ExcludeSemantics(child: picture!),
+          const SizedBox(height: 4),
+          ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 70),
+            child: Text(
+              label,
+              semanticsLabel: semanticsLabel,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 13),
+            ),
+          ),
+        ],
+      ),
+      if (selected)
+        Positioned(
+          top: 0,
+          right: 0,
+          child: DecoratedBox(
+            // The ✓ keeps its own ground over the picture.
+            decoration: BoxDecoration(
+              color: p.selected,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(selectedIcon, size: 20, color: p.selectedBorder),
+          ),
+        ),
+    ],
+  );
 
   Widget _face(
     FriendsheetPalette p,
@@ -236,8 +287,9 @@ class ChoiceTile extends StatelessWidget {
   }
 }
 
-/// A coloured disc with a white initial — a person or an activity until their avatars and icons come (ISSUE-033,
-/// ISSUE-014). [id] picks the colour in turn ([FriendsheetPalette.discOf]).
+/// A person: their avatar, when they have one (ISSUE-033; [AvatarBook] over the screens knows it), else a coloured disc
+/// with a white initial — [id] picks the colour in turn ([FriendsheetPalette.discOf]). A person typed on the screen and
+/// not saved yet has a negative id, so no avatar.
 class InitialDisc extends StatelessWidget {
   const InitialDisc({
     super.key,
@@ -252,6 +304,9 @@ class InitialDisc extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (AvatarBook.of(context)[id] case final AvatarLook look) {
+      return AvatarDisc(look: look, size: size);
+    }
     final String initial = text.trim().isEmpty
         ? '?'
         : String.fromCharCode(text.trim().runes.first).toUpperCase();
@@ -343,7 +398,10 @@ class OverlappingDiscs extends StatelessWidget {
                 position: DecorationPosition.foreground,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  border: i == 0 ? null : Border.all(color: ring, width: 2),
+                  // Half a dp of it stands outside: the disc's own soft edge must not show round the ring.
+                  border: i == 0
+                      ? null
+                      : Border.all(color: ring, width: 2.5, strokeAlign: -0.6),
                 ),
                 child: discs[i],
               ),

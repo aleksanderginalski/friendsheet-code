@@ -213,8 +213,9 @@ class _PairSheetState extends State<_PairSheet> {
         enableSuggestions: false,
         textInputAction: TextInputAction.search,
         decoration: InputDecoration(
-          hintText: 'Szukaj: imię, nazwisko albo ksywka',
+          hintText: 'Imię, nazwisko, ksywka',
           hintMaxLines: 2,
+          maintainHintSize: false,
           prefixIcon: const Icon(Icons.search_rounded),
           suffixIcon: q.isEmpty
               ? null

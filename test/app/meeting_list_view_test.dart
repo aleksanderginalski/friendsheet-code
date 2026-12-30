@@ -69,10 +69,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  final Finder field = find.widgetWithText(
-    TextField,
-    'Szukaj: nazwa albo osoba',
-  );
+  final Finder field = findField('Szukaj: nazwa albo osoba');
   Finder row(String name) => find.text(name);
   double top(WidgetTester tester, String name) =>
       tester.getTopLeft(find.text(name)).dy;

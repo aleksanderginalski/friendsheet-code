@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:friendsheet/app/avatar_screen.dart';
+import 'package:friendsheet/app/avatar_view.dart';
 import 'package:friendsheet/app/friendsheet_app.dart';
 import 'package:friendsheet/app/group_screen.dart';
 import 'package:friendsheet/app/groups_screen.dart';
@@ -20,6 +22,8 @@ import 'package:friendsheet/app/show_mode.dart';
 import 'package:friendsheet/app/start_screen.dart';
 import 'package:friendsheet/app/stats_row.dart';
 import 'package:friendsheet/app/story_screen.dart';
+import 'package:friendsheet/avatar/avatar_look.dart';
+import 'package:friendsheet/avatar/avatar_store.dart';
 import 'package:friendsheet/data/data_location.dart';
 import 'package:friendsheet/data/database.dart';
 import 'package:friendsheet/data/show_database.dart';
@@ -50,7 +54,7 @@ const Set<Type> screensOfTheMode = {
 final RegExp forbidden = RegExp(
   r'notat|ksywk|temat|omówion|waga|wagi|dopisz|dodaj|popraw|usuń|połącz|rozłącz|skład|zmień|nowa grupa|nowa osoba'
   r'|nowe spotkanie|statystyk|stan danych|odtwórz|kopi|aktywności|starej aplikacji|nie wpisan|bez pary|żadnej grupie'
-  r'|pokaż innym',
+  r'|pokaż innym|awatar',
   caseSensitive: false,
 );
 
@@ -65,6 +69,10 @@ void main() {
     location = DataLocation.inDirectory(dir);
     db = FriendsheetDatabase(NativeDatabase(location.databaseFile));
     await storyJournal(db);
+    // ISSUE-033: every second person has an avatar — shown, but not to be changed.
+    for (final Person p in await db.select(db.persons).get()) {
+      if (p.id.isEven) await saveAvatar(db, p.id, AvatarLook());
+    }
     private = {
       for (final Note n in await db.select(db.notes).get()) n.content.trim(),
       for (final Nickname n in await db.select(db.nicknames).get())
@@ -279,6 +287,28 @@ void main() {
     // Tall enough to build every row, so nothing waits below the edge.
     phone(tester, size: const Size(1080, 9000));
     expect(await walk(tester), screensOfTheMode);
+  });
+
+  testWidgets('avatars are shown, without the way to change them', (
+    tester,
+  ) async {
+    phone(tester, size: const Size(1080, 9000));
+    await show(tester);
+    expect(find.byType(AvatarDisc), findsWidgets);
+    await tester.tap(find.text('Wyjazd'));
+    await settle(tester);
+    await tester.tap(find.byType(AvatarDisc).first);
+    await settle(tester);
+    expect(find.byType(PersonScreen), findsOneWidget);
+    final Finder face = find.byWidgetPredicate(
+      (w) => w is AvatarDisc && w.size == 56,
+    );
+    expect(face, findsOneWidget);
+    await tester.tap(face, warnIfMissed: false);
+    await settle(tester);
+    expect(find.byType(AvatarScreen), findsNothing);
+    expect(find.byIcon(Icons.edit_rounded), findsNothing);
+    expect(find.byIcon(Icons.add_rounded), findsNothing);
   });
 
   testWidgets('the same sideways, on the screens with a wide layout', (

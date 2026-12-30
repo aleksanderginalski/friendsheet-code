@@ -47,11 +47,15 @@ class DataState {
 /// files from [digestMediaFiles] — spares reading every photo again: a backup fingerprints the current data and up to
 /// 30 day states against the same photos (ISSUE-017 step 0: 31 passes over the photos made a backup ~8× slower). The
 /// fingerprint is the same either way.
+///
+/// [without] leaves tables out — only to compare with a fingerprint recorded before a schema brought them
+/// (import_record.dart); such a state is never shown or stored.
 Future<DataState> readDataState(
   GeneratedDatabase db, {
   required Directory mediaDir,
   List<File>? mediaFiles,
   Map<String, List<int>>? mediaDigests,
+  Set<String> without = const {},
 }) async {
   final _Sha256Stream hash = _Sha256Stream();
   final Map<String, int> counts = {};
@@ -67,6 +71,7 @@ Future<DataState> readDataState(
               )
               .get())
           .map((r) => r.read<String>('name'))
+          .where((name) => !without.contains(name))
           .toList();
 
   for (final String table in tables) {

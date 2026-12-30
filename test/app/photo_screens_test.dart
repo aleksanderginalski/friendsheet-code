@@ -541,17 +541,11 @@ void main() {
       'a meeting saved with 2 photos: the photos in its transaction, "· 2 zdjęcia" in "Zapisane!"',
       (tester) async {
         await open(tester, newMeeting, ready: 'Kto dziś był?');
-        await tester.enterText(
-          find.widgetWithText(TextField, 'Wpisz imię albo ksywkę'),
-          'przyk',
-        );
+        await tester.enterText(findField('Wpisz imię albo ksywkę'), 'przyk');
         await tester.pumpAndSettle();
         await tester.tap(find.text('Przykładek Zmyślony').first);
         await tester.pumpAndSettle();
-        await tester.enterText(
-          find.widgetWithText(TextField, 'Wpisz aktywność'),
-          'spacer',
-        );
+        await tester.enterText(findField('Wpisz aktywność'), 'spacer');
         await tester.pumpAndSettle();
         await tester.tap(find.text('Spacer').first);
         await tester.pumpAndSettle();

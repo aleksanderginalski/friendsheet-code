@@ -7,6 +7,7 @@ import 'package:friendsheet/backup/data_stamp.dart';
 import 'package:friendsheet/backup/restore_swap.dart';
 import 'package:friendsheet/data/data_location.dart';
 import 'package:friendsheet/data/data_state.dart';
+import 'package:friendsheet/data/database.dart';
 import 'package:friendsheet/data/pre_update_snapshot.dart';
 import 'package:friendsheet/main.dart';
 import 'package:sqlite3/sqlite3.dart';
@@ -37,7 +38,7 @@ void main() {
 
   setUp(() async {
     dir = await Directory.systemTemp.createTemp('friendsheet_snapshot_');
-    db = await madeUpDatabase(File('${dir.path}/friendsheet.db'));
+    db = await asV1(await madeUpDatabase(File('${dir.path}/friendsheet.db')));
     snapshots = preUpdateSnapshotDir(dir);
   });
   tearDown(() => dir.delete(recursive: true));
@@ -118,7 +119,7 @@ void main() {
         takePreUpdateSnapshot(database: db, dir: snapshots, currentVersion: 2),
         isNull,
       );
-      setVersion(db, 1);
+      setVersion(db, FriendsheetDatabase.currentSchemaVersion);
       expect(takePreUpdateSnapshot(database: db, dir: snapshots), isNull);
       expect(left(), isEmpty);
     },

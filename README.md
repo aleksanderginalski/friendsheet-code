@@ -91,11 +91,13 @@ Schemat w kodzie: `lib/data/database.dart`.
 
 - **Zmiana schematu = migracja, nigdy „usuń i stwórz od nowa”:**
   1. podbij `currentSchemaVersion` w `FriendsheetDatabase`;
-  2. `dart run drift_dev make-migrations`: zapisuje schemat nowej wersji w `drift_schemas/friendsheet/` i generuje testy migracji
-     w `test/drift/friendsheet/`;
-  3. dopisz krok w `onUpgrade`, w jednej transakcji z `PRAGMA user_version`, i uruchom testy.
+  2. `dart run build_runner build`, potem `dart run drift_dev make-migrations`: zapisuje schemat nowej wersji
+     w `drift_schemas/friendsheet/`, kroki w `lib/data/database.steps.dart` i pomocnicze klasy testów w `test/drift/friendsheet/`;
+  3. dopisz krok w `_steps` (wykonuje się w jednej transakcji z `PRAGMA user_version`) i przypadek w `migration_test.dart`;
+  4. nową tabelę dopisz do `tablesAddedIn`: zapis ostatniego importu (`import.json`) trzyma odcisk ze swojej wersji schematu, a porównanie
+     pomija puste tabele dodane później. Bez tego po aktualizacji następne wczytanie kopii odmówi.
 
-  Wersja bez kroku migracji (także baza nowsza niż aplikacja) kończy się błędem przy otwarciu i zostawia plik bez zmian. **Schemat v1
+  Dziś jest wersja 2 (awatary). Baza nowsza niż aplikacja kończy się błędem przy otwarciu i zostaje bez zmian. **Schemat v1
   (`drift_schemas/friendsheet/drift_schema_v1.json`) jest punktem odniesienia** dla testów każdej następnej wersji.
 - **Migawka przed zmianą bazy** (`lib/data/pre_update_snapshot.dart`, wzór Grobinga): zanim nowa wersja aplikacji zmigruje bazę, start
   zapisuje jej kopię w starej wersji jako `pre-update/friendsheet-vN.db` obok bazy (`VACUUM INTO` do pliku `.partial`, potem zmiana
@@ -104,7 +106,7 @@ Schemat w kodzie: `lib/data/database.dart`.
 - **Kształt kopii pierwszej wersji:** `dart run tool/copy_shape.dart <plik kopii>` wypisuje ścieżki pól, typy i liczby, nigdy wartości.
   Kopia leży poza repozytorium i tam zostaje.
 - **Gdzie leży baza:** `friendsheet.db` w prywatnym folderze aplikacji (`lib/data/data_location.dart`). Aplikacja otwiera ją przy każdym
-  starcie. Plik innej wersji schematu zatrzymuje start i zostaje bez zmian.
+  starcie. Starszą wersję schematu przenosi na bieżącą, a nowsza zatrzymuje start i zostaje bez zmian.
 - **Odcisk danych** (`lib/data/data_state.dart`, definicja z Grobinga bez zmian): SHA-256 z treści wszystkich tabel, razem z `id`,
   i plików zdjęć. Ten sam odcisk znaczy te same dane. Zmiana definicji unieważnia każdy odcisk zapisany wcześniej.
 - **Ekran „Stan danych”** (⋮ na ekranie startowym, `lib/app/data_state_screen.dart`) pokazuje osiem liczb, wersję bazy, pierwsze
@@ -225,6 +227,17 @@ Zdjęcia, które leżą na komputerze, wchodzą do dziennika jedną paczką (ISS
 
 Paczka nie jest zaszyfrowana: nie wysyłaj jej przez chmurę, a po wczytaniu usuń z telefonu. **Sprawdzenie na prawdziwych danych**, same
 liczby: `dart run tool/photo_package_check.dart <kopia> <spis> <folder ze zdjęciami> <folder poza repo>`.
+
+## Awatary
+
+Postać znajomego powstaje z nazwanych wyborów (fryzura, okulary, strój…), nie z obrazka: `lib/avatar/figure.dart` rysuje ją jako siatkę znaków
+19 × 24 w ośmiu kierunkach i ośmiu krokach, a `lib/app/avatar_view.dart` zamienia znaki na kwadraty o całkowitej liczbie pikseli ekranu.
+
+- **W bazie** jest jeden tekst JSON na osobę (`avatars.look`, `lib/avatar/avatar_look.dart`). Nowa fryzura albo kolor to nowa nazwa w kodzie, bez
+  zmiany schematu. Nazwy raz użytej nie zmienia się ani nie daje innemu rysunkowi.
+- **Na ekranach** każdą osobę rysuje `InitialDisc`: z awatarem postać, bez niego inicjał.
+- **Wymyślone awatary do obejrzenia:** `dart run tool/fake_avatars.dart <plik bazy z wymyślonym dziennikiem>`.
+- **Sprawdzenie zmiany bazy na prawdziwej kopii** (same liczby): `dart run tool/avatar_check.dart <kopia> <nowy folder poza repo> [odcisk z v1]`.
 
 ## Import z pierwszej wersji
 

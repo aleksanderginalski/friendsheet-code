@@ -940,6 +940,7 @@ class _NewMeetingScreenState extends State<NewMeetingScreen> {
               hintText: 'Wpisz imię albo ksywkę',
               // At 200 % text the hint wraps instead of being cut.
               hintMaxLines: 2,
+              maintainHintSize: false,
               prefixIcon: Icon(Icons.search_rounded),
             ),
             onChanged: (text) {
@@ -1220,6 +1221,7 @@ class _NewMeetingScreenState extends State<NewMeetingScreen> {
             decoration: const InputDecoration(
               hintText: 'Wpisz aktywność',
               hintMaxLines: 2,
+              maintainHintSize: false,
               prefixIcon: Icon(Icons.search_rounded),
             ),
             onChanged: (text) {
@@ -1339,6 +1341,7 @@ class _NewMeetingScreenState extends State<NewMeetingScreen> {
       decoration: InputDecoration(
         hintText: 'np. Planszówki u Testyny',
         hintMaxLines: 2,
+        maintainHintSize: false,
         errorText: _nameError ? 'Wpisz nazwę spotkania.' : null,
         counterText: length >= 40 ? '$length/$meetingNameMaxLength' : null,
       ),

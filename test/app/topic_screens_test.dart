@@ -800,12 +800,9 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    final Finder who = find.widgetWithText(TextField, 'Wpisz imię albo ksywkę');
-    final Finder what = find.widgetWithText(TextField, 'Wpisz aktywność');
-    final Finder name = find.widgetWithText(
-      TextField,
-      'np. Planszówki u\u00a0Testyny',
-    );
+    final Finder who = findField('Wpisz imię albo ksywkę');
+    final Finder what = findField('Wpisz aktywność');
+    final Finder name = findField('np. Planszówki u\u00a0Testyny');
 
     Future<void> save(WidgetTester tester, List<String> people) async {
       for (final String p in people) {

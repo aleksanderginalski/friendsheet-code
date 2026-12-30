@@ -183,16 +183,10 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  final Finder who = find.widgetWithText(TextField, 'Wpisz imię albo ksywkę');
-  final Finder what = find.widgetWithText(TextField, 'Wpisz aktywność');
-  final Finder name = find.widgetWithText(
-    TextField,
-    'np. Planszówki u Testyny',
-  );
-  final Finder note = find.widgetWithText(
-    TextField,
-    'Kilka słów: co się działo?',
-  );
+  final Finder who = findField('Wpisz imię albo ksywkę');
+  final Finder what = findField('Wpisz aktywność');
+  final Finder name = findField('np. Planszówki u Testyny');
+  final Finder note = findField('Kilka słów: co się działo?');
   Finder chosen(String label) => find.byWidgetPredicate(
     (w) => w is ChoiceTile && w.selected && w.label == label,
     description: 'chosen "$label"',

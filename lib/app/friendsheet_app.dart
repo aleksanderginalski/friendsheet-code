@@ -16,6 +16,7 @@ import '../photos/photo_store.dart';
 import '../photos/platform_photo_preparer.dart';
 import '../widget/birthday_widget.dart';
 import 'activities_screen.dart';
+import 'avatar_view.dart';
 import 'data_state_screen.dart';
 import 'group_screen.dart';
 import 'groups_screen.dart';
@@ -404,13 +405,17 @@ class _FriendsheetAppState extends State<FriendsheetApp> {
       supportedLocales: const [Locale('pl')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       navigatorObservers: [_observer],
-      builder: showing
-          ? (context, child) => ShowFrame(
-              fullScreen: _observer.fullScreen,
-              onEnd: () => unawaited(_endShowing()),
-              child: child!,
-            )
-          : null,
+      // Over every screen, sheet and window: whose avatar is which (ISSUE-033).
+      builder: (context, child) => AvatarBookKeeper(
+        database: _journal,
+        child: showing
+            ? ShowFrame(
+                fullScreen: _observer.fullScreen,
+                onEnd: () => unawaited(_endShowing()),
+                child: child!,
+              )
+            : child!,
+      ),
       // No `home`: Flutter refuses it next to `onGenerateInitialRoutes` (Grobing ISSUE-009). The start screen is the
       // only named route; after a restore "Stan danych" opens on top of it with the notice.
       onGenerateRoute: (_) => MaterialPageRoute<void>(builder: (_) => start()),

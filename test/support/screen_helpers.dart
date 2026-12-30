@@ -78,6 +78,12 @@ Finder findButton(String label, {bool startsWith = false}) =>
       description: 'LipButton "$label"',
     );
 
+/// A text field by its hint, also once something is typed: the hint then leaves the screen (ISSUE-033).
+Finder findField(String hint) => find.byWidgetPredicate(
+  (w) => w is TextField && w.decoration?.hintText == hint,
+  description: 'TextField with the hint "$hint"',
+);
+
 /// Every text on screen, rich texts as plain text.
 List<String> textsOnScreen() => [
   for (final Element e in find.byType(Text, skipOffstage: false).evaluate())

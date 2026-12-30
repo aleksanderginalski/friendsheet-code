@@ -18,6 +18,8 @@ import '../support/story_fixtures.dart';
 /// stops this test until somebody decides.
 const Set<String> shownTables = {
   'activities',
+  // The pictures of the friends (ISSUE-033), drawn by the author; the words about them are the private ones.
+  'avatars',
   'friend_groups',
   'group_members',
   'media',

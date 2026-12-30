@@ -6,6 +6,8 @@ import 'package:drift/drift.dart' show MigrationStrategy, driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:friendsheet/avatar/avatar_look.dart';
+import 'package:friendsheet/avatar/avatar_store.dart';
 import 'package:friendsheet/backup/backup_archive.dart';
 import 'package:friendsheet/backup/backup_settings.dart';
 import 'package:friendsheet/backup/restore_service.dart';
@@ -22,20 +24,23 @@ import '../support/restore_fakes.dart';
 // 5 (a day state of the backup restored), and decision D3 of Grobing (the backup after a restore). Made-up data and
 // made-up passphrases only; key files at a low work factor, except the one written by the app's own setup.
 
-/// A later version of the app: schema v2 adds a column — the synthetic step of condition 3.
-class _V2 extends FriendsheetDatabase {
-  _V2(super.executor, {this.failing = false});
+const int _now = FriendsheetDatabase.currentSchemaVersion;
+const int _next = _now + 1;
+
+/// A later version of the app: the next schema adds a column — the synthetic step of condition 3.
+class _Next extends FriendsheetDatabase {
+  _Next(super.executor, {this.failing = false});
 
   final bool failing;
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => _next;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (m) => m.createAll(),
     onUpgrade: (m, from, to) async {
-      if (failing) throw StateError('migracja testowa nie dochodzi do v2');
+      if (failing) throw StateError('migracja testowa nie dochodzi do końca');
       await customStatement(
         'ALTER TABLE persons ADD COLUMN testowa_ksywka TEXT',
       );
@@ -484,13 +489,13 @@ void main() {
           File('${tmp.path}/v2/nowsza.db'),
         );
         final Database raw = sqlite3.open(newer.path);
-        raw.userVersion = 2;
+        raw.userVersion = _next;
         raw.close();
         final TestBackup b2 = await writeTestBackup(
           Directory('${tmp.path}/kopia-v2'),
           days: {'2026-12-15': newer},
         );
-        expect(b2.manifest.schemaVersion, 2);
+        expect(b2.manifest.schemaVersion, _next);
         await expectRefused(
           () async => b2.backup,
           keyFile: () async => b2.key,
@@ -674,13 +679,68 @@ void main() {
   });
 
   group('condition 3: an older backup through the app\'s migrations', () {
+    // ISSUE-033: the first real step, with the app's own database class.
+    test('a backup from before the avatars (schema v1): the data as it was, '
+        'version $_now', () async {
+      final TestBackup b = await writeTestBackup(
+        Directory('${tmp.path}/v1'),
+        days: {
+          '2026-12-14': await asV1(
+            await madeUpDatabase(
+              File('${tmp.path}/s/1.db'),
+              withoutMeetings: 2,
+            ),
+          ),
+          '2026-12-15': await asV1(
+            await madeUpDatabase(File('${tmp.path}/s/2.db')),
+          ),
+        },
+      );
+      expect(b.manifest.schemaVersion, 1);
+      final RestoreService s = service();
+      final OpenedBackup opened = await open(s, b.backup, b.key);
+      for (final RestoreDay day in opened.days) {
+        expect(day.schemaVersion, 1);
+      }
+      final RestoreResult result = await s.restore(opened, opened.newest);
+      expect((result.schemaFrom, result.schemaTo), (1, _now));
+      final DataState now = await stateOfFile(
+        File('${data.path}/friendsheet.db'),
+        without: tablesAddedIn.keys.toSet(),
+      );
+      expect(now.schemaVersion, _now);
+      expect(now.fingerprint, b.manifest.dataFingerprint);
+    });
+
+    test('an avatar comes back with the backup', () async {
+      final File source = await madeUpDatabase(File('${tmp.path}/s/a.db'));
+      final AvatarLook look = AvatarLook.startFor(1);
+      final FriendsheetDatabase made = FriendsheetDatabase(
+        NativeDatabase(source),
+      );
+      await saveAvatar(made, 1, look);
+      await made.close();
+      final TestBackup b = await writeTestBackup(
+        Directory('${tmp.path}/awatar'),
+        days: {'2026-12-15': source},
+      );
+      final RestoreService s = service();
+      final OpenedBackup opened = await open(s, b.backup, b.key);
+      await s.restore(opened, opened.newest);
+      final FriendsheetDatabase now = FriendsheetDatabase(
+        NativeDatabase(File('${data.path}/friendsheet.db')),
+      );
+      expect(await readAvatars(now), {1: look});
+      await now.close();
+    });
+
     test(
-      'a v1 backup restored by an app at v2: user_version 2, the numbers unchanged',
+      'a backup restored by the next version of the app: its user_version, the numbers unchanged',
       () async {
         final TestBackup b = await fullBackup();
         final RestoreService s = service(
-          schemaVersion: 2,
-          openDatabase: (f) => _V2(NativeDatabase(f)),
+          schemaVersion: _next,
+          openDatabase: (f) => _Next(NativeDatabase(f)),
         );
         final OpenedBackup opened = await open(s, b.backup, b.key);
         final List<RestoreStep> steps = [];
@@ -690,10 +750,10 @@ void main() {
           onStep: steps.add,
         );
         expect(steps, [RestoreStep.migrating, RestoreStep.replacing]);
-        expect((result.schemaFrom, result.schemaTo), (1, 2));
+        expect((result.schemaFrom, result.schemaTo), (_now, _next));
         final Database raw = sqlite3.open('${data.path}/friendsheet.db');
         try {
-          expect(raw.userVersion, 2);
+          expect(raw.userVersion, _next);
           expect(
             raw.select('PRAGMA integrity_check').single.values.single,
             'ok',
@@ -728,8 +788,8 @@ void main() {
         },
       );
       final RestoreService s = service(
-        schemaVersion: 2,
-        openDatabase: (f) => _V2(NativeDatabase(f)),
+        schemaVersion: _next,
+        openDatabase: (f) => _Next(NativeDatabase(f)),
       );
       final OpenedBackup opened = await open(s, b.backup, b.key);
       final RestoreDay day = opened.days.singleWhere(
@@ -738,7 +798,7 @@ void main() {
       await s.restore(opened, day);
       final Database raw = sqlite3.open('${data.path}/friendsheet.db');
       try {
-        expect(raw.userVersion, 2);
+        expect(raw.userVersion, _next);
         expect(
           raw.select('SELECT count(*) AS c FROM meetings').single['c'],
           day.rowCounts!['meetings'],
@@ -749,12 +809,12 @@ void main() {
     });
 
     test(
-      'a migration that does not reach v2: refused, the phone untouched, the opened backup kept',
+      'a migration that does not reach the next version: refused, the phone untouched, the opened backup kept',
       () async {
         final TestBackup b = await fullBackup();
         final RestoreService s = service(
-          schemaVersion: 2,
-          openDatabase: (f) => _V2(NativeDatabase(f), failing: true),
+          schemaVersion: _next,
+          openDatabase: (f) => _Next(NativeDatabase(f), failing: true),
         );
         final OpenedBackup opened = await open(s, b.backup, b.key);
         await expectLater(
@@ -915,7 +975,7 @@ void main() {
           mode: OpenMode.readOnly,
         );
         try {
-          expect(raw.userVersion, 1);
+          expect(raw.userVersion, _now);
         } finally {
           raw.close();
         }

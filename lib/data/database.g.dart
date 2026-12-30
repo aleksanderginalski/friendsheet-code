@@ -4783,6 +4783,201 @@ class PersonMediaCompanion extends UpdateCompanion<PersonMediaLink> {
   }
 }
 
+class $AvatarsTable extends Avatars with TableInfo<$AvatarsTable, AvatarRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $AvatarsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _personIdMeta = const VerificationMeta(
+    'personId',
+  );
+  @override
+  late final GeneratedColumn<int> personId = GeneratedColumn<int>(
+    'person_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES persons (id)',
+    ),
+  );
+  static const VerificationMeta _lookMeta = const VerificationMeta('look');
+  @override
+  late final GeneratedColumn<String> look = GeneratedColumn<String>(
+    'look',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [personId, look];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'avatars';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<AvatarRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('person_id')) {
+      context.handle(
+        _personIdMeta,
+        personId.isAcceptableOrUnknown(data['person_id']!, _personIdMeta),
+      );
+    }
+    if (data.containsKey('look')) {
+      context.handle(
+        _lookMeta,
+        look.isAcceptableOrUnknown(data['look']!, _lookMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_lookMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {personId};
+  @override
+  AvatarRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return AvatarRow(
+      personId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}person_id'],
+      )!,
+      look: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}look'],
+      )!,
+    );
+  }
+
+  @override
+  $AvatarsTable createAlias(String alias) {
+    return $AvatarsTable(attachedDatabase, alias);
+  }
+}
+
+class AvatarRow extends DataClass implements Insertable<AvatarRow> {
+  final int personId;
+  final String look;
+  const AvatarRow({required this.personId, required this.look});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['person_id'] = Variable<int>(personId);
+    map['look'] = Variable<String>(look);
+    return map;
+  }
+
+  AvatarsCompanion toCompanion(bool nullToAbsent) {
+    return AvatarsCompanion(personId: Value(personId), look: Value(look));
+  }
+
+  factory AvatarRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return AvatarRow(
+      personId: serializer.fromJson<int>(json['personId']),
+      look: serializer.fromJson<String>(json['look']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'personId': serializer.toJson<int>(personId),
+      'look': serializer.toJson<String>(look),
+    };
+  }
+
+  AvatarRow copyWith({int? personId, String? look}) =>
+      AvatarRow(personId: personId ?? this.personId, look: look ?? this.look);
+  AvatarRow copyWithCompanion(AvatarsCompanion data) {
+    return AvatarRow(
+      personId: data.personId.present ? data.personId.value : this.personId,
+      look: data.look.present ? data.look.value : this.look,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AvatarRow(')
+          ..write('personId: $personId, ')
+          ..write('look: $look')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(personId, look);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is AvatarRow &&
+          other.personId == this.personId &&
+          other.look == this.look);
+}
+
+class AvatarsCompanion extends UpdateCompanion<AvatarRow> {
+  final Value<int> personId;
+  final Value<String> look;
+  const AvatarsCompanion({
+    this.personId = const Value.absent(),
+    this.look = const Value.absent(),
+  });
+  AvatarsCompanion.insert({
+    this.personId = const Value.absent(),
+    required String look,
+  }) : look = Value(look);
+  static Insertable<AvatarRow> custom({
+    Expression<int>? personId,
+    Expression<String>? look,
+  }) {
+    return RawValuesInsertable({
+      if (personId != null) 'person_id': personId,
+      if (look != null) 'look': look,
+    });
+  }
+
+  AvatarsCompanion copyWith({Value<int>? personId, Value<String>? look}) {
+    return AvatarsCompanion(
+      personId: personId ?? this.personId,
+      look: look ?? this.look,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (personId.present) {
+      map['person_id'] = Variable<int>(personId.value);
+    }
+    if (look.present) {
+      map['look'] = Variable<String>(look.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AvatarsCompanion(')
+          ..write('personId: $personId, ')
+          ..write('look: $look')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$FriendsheetDatabase extends GeneratedDatabase {
   _$FriendsheetDatabase(QueryExecutor e) : super(e);
   $FriendsheetDatabaseManager get managers => $FriendsheetDatabaseManager(this);
@@ -4802,6 +4997,7 @@ abstract class _$FriendsheetDatabase extends GeneratedDatabase {
   late final $MediaTable media = $MediaTable(this);
   late final $MeetingMediaTable meetingMedia = $MeetingMediaTable(this);
   late final $PersonMediaTable personMedia = $PersonMediaTable(this);
+  late final $AvatarsTable avatars = $AvatarsTable(this);
   late final Index meetingsDay = Index(
     'meetings_day',
     'CREATE INDEX meetings_day ON meetings (day)',
@@ -4830,6 +5026,7 @@ abstract class _$FriendsheetDatabase extends GeneratedDatabase {
     media,
     meetingMedia,
     personMedia,
+    avatars,
     meetingsDay,
     meetingPersonsPerson,
   ];
@@ -5915,6 +6112,25 @@ final class $$PersonsTableReferences
       manager.$state.copyWith(prefetchedData: cache),
     );
   }
+
+  static MultiTypedResultKey<$AvatarsTable, List<AvatarRow>> _avatarsRefsTable(
+    _$FriendsheetDatabase db,
+  ) => MultiTypedResultKey.fromTable(
+    db.avatars,
+    aliasName: 'persons__id__avatars__person_id',
+  );
+
+  $$AvatarsTableProcessedTableManager get avatarsRefs {
+    final manager = $$AvatarsTableTableManager(
+      $_db,
+      $_db.avatars,
+    ).filter((f) => f.personId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_avatarsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
 }
 
 class $$PersonsTableFilterComposer
@@ -6127,6 +6343,31 @@ class $$PersonsTableFilterComposer
           }) => $$PersonMediaTableFilterComposer(
             $db: $db,
             $table: $db.personMedia,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> avatarsRefs(
+    Expression<bool> Function($$AvatarsTableFilterComposer f) f,
+  ) {
+    final $$AvatarsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.avatars,
+      getReferencedColumn: (t) => t.personId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AvatarsTableFilterComposer(
+            $db: $db,
+            $table: $db.avatars,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -6388,6 +6629,31 @@ class $$PersonsTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> avatarsRefs<T extends Object>(
+    Expression<T> Function($$AvatarsTableAnnotationComposer a) f,
+  ) {
+    final $$AvatarsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.avatars,
+      getReferencedColumn: (t) => t.personId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AvatarsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.avatars,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$PersonsTableTableManager
@@ -6411,6 +6677,7 @@ class $$PersonsTableTableManager
             bool groupMembersRefs,
             bool topicPersonsRefs,
             bool personMediaRefs,
+            bool avatarsRefs,
           })
         > {
   $$PersonsTableTableManager(_$FriendsheetDatabase db, $PersonsTable table)
@@ -6477,6 +6744,7 @@ class $$PersonsTableTableManager
                 groupMembersRefs = false,
                 topicPersonsRefs = false,
                 personMediaRefs = false,
+                avatarsRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
@@ -6488,6 +6756,7 @@ class $$PersonsTableTableManager
                     if (groupMembersRefs) db.groupMembers,
                     if (topicPersonsRefs) db.topicPersons,
                     if (personMediaRefs) db.personMedia,
+                    if (avatarsRefs) db.avatars,
                   ],
                   addJoins: null,
                   getPrefetchedDataCallback: (items) async {
@@ -6623,6 +6892,27 @@ class $$PersonsTableTableManager
                               ),
                           typedResults: items,
                         ),
+                      if (avatarsRefs)
+                        await $_getPrefetchedData<
+                          Person,
+                          $PersonsTable,
+                          AvatarRow
+                        >(
+                          currentTable: table,
+                          referencedTable: $$PersonsTableReferences
+                              ._avatarsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$PersonsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).avatarsRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.personId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -6651,6 +6941,7 @@ typedef $$PersonsTableProcessedTableManager =
         bool groupMembersRefs,
         bool topicPersonsRefs,
         bool personMediaRefs,
+        bool avatarsRefs,
       })
     >;
 typedef $$NicknamesTableCreateCompanionBuilder =
@@ -10916,6 +11207,248 @@ typedef $$PersonMediaTableProcessedTableManager =
       PersonMediaLink,
       PrefetchHooks Function({bool personId, bool mediaId})
     >;
+typedef $$AvatarsTableCreateCompanionBuilder =
+    AvatarsCompanion Function({Value<int> personId, required String look});
+typedef $$AvatarsTableUpdateCompanionBuilder =
+    AvatarsCompanion Function({Value<int> personId, Value<String> look});
+
+final class $$AvatarsTableReferences
+    extends BaseReferences<_$FriendsheetDatabase, $AvatarsTable, AvatarRow> {
+  $$AvatarsTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $PersonsTable _personIdTable(_$FriendsheetDatabase db) =>
+      db.persons.createAlias('avatars__person_id__persons__id');
+
+  $$PersonsTableProcessedTableManager get personId {
+    final $_column = $_itemColumn<int>('person_id')!;
+
+    final manager = $$PersonsTableTableManager(
+      $_db,
+      $_db.persons,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_personIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$AvatarsTableFilterComposer
+    extends Composer<_$FriendsheetDatabase, $AvatarsTable> {
+  $$AvatarsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get look => $composableBuilder(
+    column: $table.look,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$PersonsTableFilterComposer get personId {
+    final $$PersonsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.personId,
+      referencedTable: $db.persons,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PersonsTableFilterComposer(
+            $db: $db,
+            $table: $db.persons,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$AvatarsTableOrderingComposer
+    extends Composer<_$FriendsheetDatabase, $AvatarsTable> {
+  $$AvatarsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get look => $composableBuilder(
+    column: $table.look,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$PersonsTableOrderingComposer get personId {
+    final $$PersonsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.personId,
+      referencedTable: $db.persons,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PersonsTableOrderingComposer(
+            $db: $db,
+            $table: $db.persons,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$AvatarsTableAnnotationComposer
+    extends Composer<_$FriendsheetDatabase, $AvatarsTable> {
+  $$AvatarsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get look =>
+      $composableBuilder(column: $table.look, builder: (column) => column);
+
+  $$PersonsTableAnnotationComposer get personId {
+    final $$PersonsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.personId,
+      referencedTable: $db.persons,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PersonsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.persons,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$AvatarsTableTableManager
+    extends
+        RootTableManager<
+          _$FriendsheetDatabase,
+          $AvatarsTable,
+          AvatarRow,
+          $$AvatarsTableFilterComposer,
+          $$AvatarsTableOrderingComposer,
+          $$AvatarsTableAnnotationComposer,
+          $$AvatarsTableCreateCompanionBuilder,
+          $$AvatarsTableUpdateCompanionBuilder,
+          (AvatarRow, $$AvatarsTableReferences),
+          AvatarRow,
+          PrefetchHooks Function({bool personId})
+        > {
+  $$AvatarsTableTableManager(_$FriendsheetDatabase db, $AvatarsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$AvatarsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$AvatarsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$AvatarsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> personId = const Value.absent(),
+                Value<String> look = const Value.absent(),
+              }) => AvatarsCompanion(personId: personId, look: look),
+          createCompanionCallback:
+              ({
+                Value<int> personId = const Value.absent(),
+                required String look,
+              }) => AvatarsCompanion.insert(personId: personId, look: look),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$AvatarsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({personId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (personId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.personId,
+                                referencedTable: $$AvatarsTableReferences
+                                    ._personIdTable(db),
+                                referencedColumn: $$AvatarsTableReferences
+                                    ._personIdTable(db)
+                                    .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$AvatarsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$FriendsheetDatabase,
+      $AvatarsTable,
+      AvatarRow,
+      $$AvatarsTableFilterComposer,
+      $$AvatarsTableOrderingComposer,
+      $$AvatarsTableAnnotationComposer,
+      $$AvatarsTableCreateCompanionBuilder,
+      $$AvatarsTableUpdateCompanionBuilder,
+      (AvatarRow, $$AvatarsTableReferences),
+      AvatarRow,
+      PrefetchHooks Function({bool personId})
+    >;
 
 class $FriendsheetDatabaseManager {
   final _$FriendsheetDatabase _db;
@@ -10950,4 +11483,6 @@ class $FriendsheetDatabaseManager {
       $$MeetingMediaTableTableManager(_db, _db.meetingMedia);
   $$PersonMediaTableTableManager get personMedia =>
       $$PersonMediaTableTableManager(_db, _db.personMedia);
+  $$AvatarsTableTableManager get avatars =>
+      $$AvatarsTableTableManager(_db, _db.avatars);
 }

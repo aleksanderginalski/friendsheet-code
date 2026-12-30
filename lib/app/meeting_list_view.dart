@@ -423,6 +423,7 @@ class _MeetingListState extends State<MeetingList> {
               decoration: InputDecoration(
                 hintText: 'Szukaj: nazwa albo osoba',
                 hintMaxLines: 2,
+                maintainHintSize: false,
                 prefixIcon: const Icon(Icons.search_rounded),
                 suffixIcon: _query.text.isEmpty
                     ? null

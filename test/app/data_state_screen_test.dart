@@ -224,7 +224,7 @@ void main() {
         expect(y, greaterThan(previous), reason: '$label in its place');
         previous = y;
       }
-      expect(_valueOf(tester, 'Wersja bazy'), '1');
+      expect(_valueOf(tester, 'Wersja bazy'), '2');
     });
 
     testWidgets('after an import: each number is the rows of its table', (
@@ -247,7 +247,7 @@ void main() {
     });
 
     testWidgets(
-      'ISSUE-030: no "Wszystkie tabele" (spec D2) — yet the fingerprint still counts all 15 tables and the photo files',
+      'ISSUE-030: no "Wszystkie tabele" (spec D2) — yet the fingerprint still counts all 16 tables and the photo files',
       (tester) async {
         // Tall enough that the list builds every row down to the backup section: an absent row is absent, not unbuilt.
         _phone(tester, size: const Size(1080, 9000));
@@ -263,7 +263,7 @@ void main() {
         final DataState state = (await tester.runAsync(
           () => readDataState(db, mediaDir: location.mediaDir),
         ))!;
-        expect(state.rowCounts, hasLength(15));
+        expect(state.rowCounts, hasLength(16));
         expect(_valueOf(tester, 'Odcisk danych'), state.shortFingerprint);
       },
     );

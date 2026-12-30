@@ -14,6 +14,7 @@ import 'package:friendsheet/data/data_state.dart';
 import 'package:friendsheet/data/database.dart';
 import 'package:friendsheet/import/copy_documents.dart';
 import 'package:friendsheet/import/importer.dart';
+import 'package:sqlite3/sqlite3.dart';
 
 import 'backup_fakes.dart';
 import 'fake_copy.dart';
@@ -107,6 +108,21 @@ Future<File> madeUpDatabase(
   return file;
 }
 
+/// Turns [file], just made by the app, into what an app at schema v1 had: the same rows, without the tables that came
+/// later (`test/drift/friendsheet/migration_test.dart` checks it against the saved v1 schema).
+Future<File> asV1(File file) async {
+  final Database raw = sqlite3.open(file.path);
+  try {
+    for (final String table in tablesAddedIn.keys) {
+      raw.execute('DROP TABLE $table');
+    }
+    raw.userVersion = 1;
+  } finally {
+    raw.close();
+  }
+  return file;
+}
+
 /// Deletes the [count] meetings with the highest ids, with everything that points at them.
 Future<void> deleteNewestMeetings(FriendsheetDatabase db, int count) async {
   if (count == 0) return;
@@ -127,13 +143,23 @@ Future<void> deleteNewestMeetings(FriendsheetDatabase db, int count) async {
   ]);
 }
 
-/// The "Stan danych" state of a database file, read-only.
-Future<DataState> stateOfFile(File file, {Directory? mediaDir}) async {
-  final FriendsheetDatabase db = FriendsheetDatabase(NativeDatabase(file));
+/// The "Stan danych" state of a database file at its own schema version: nothing migrates it. Opened for writing, never
+/// created, because a file left with a `-wal` next to it cannot be read any other way.
+Future<DataState> stateOfFile(
+  File file, {
+  Directory? mediaDir,
+  Set<String> without = const {},
+}) async {
+  final Database raw = sqlite3.open(file.path, mode: OpenMode.readWrite);
+  final ReadOnlyDatabase db = ReadOnlyDatabase(
+    NativeDatabase.opened(raw),
+    raw.userVersion,
+  );
   try {
     return await readDataState(
       db,
       mediaDir: mediaDir ?? Directory('${file.parent.path}/media'),
+      without: without,
     );
   } finally {
     await db.close();

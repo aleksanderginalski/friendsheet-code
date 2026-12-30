@@ -30,6 +30,7 @@ class FriendsheetPalette extends ThemeExtension<FriendsheetPalette> {
     required this.selectedBorder,
     required this.savedPanel,
     required this.onSavedPanel,
+    required this.avatarBackground,
   });
 
   /// Screen background. Mirrored in android/app/src/main/res/values(-night)/colors.xml (`window_background`), so the
@@ -80,6 +81,10 @@ class FriendsheetPalette extends ThemeExtension<FriendsheetPalette> {
   /// The green "Zapisane!" panel after a meeting is saved, and its text.
   final Color savedPanel;
   final Color onSavedPanel;
+
+  /// The disc and the panel behind a friend's pixel figure (ISSUE-033) — the figure has no outline, so it never stands
+  /// on the bare background. Decoration: the name is always next to it.
+  final Color avatarBackground;
 
   /// The discs of people and activities (white initial, ≥ 4.5:1 with white), taken in turn by id. The same in both
   /// modes: the name always stands next to the disc, so the disc carries nothing alone. The full palette of the 43
@@ -147,6 +152,7 @@ class FriendsheetPalette extends ThemeExtension<FriendsheetPalette> {
     selectedBorder: Color(0xFF1C8FD0),
     savedPanel: Color(0xFFDDF5D4),
     onSavedPanel: Color(0xFF1A6B1D),
+    avatarBackground: Color(0xFFCFE8F7),
   );
 
   static const FriendsheetPalette dark = FriendsheetPalette(
@@ -171,6 +177,7 @@ class FriendsheetPalette extends ThemeExtension<FriendsheetPalette> {
     selectedBorder: Color(0xFF3DB2F0),
     savedPanel: Color(0xFF1E3A1E),
     onSavedPanel: Color(0xFF9BE68F),
+    avatarBackground: Color(0xFF2B4A5C),
   );
 
   /// The palette of the current theme; screens built without [FriendsheetTheme] (tests of a single widget) get the

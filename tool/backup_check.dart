@@ -380,6 +380,9 @@ bool _integrity(File file) {
   final Database raw = sqlite3.open(file.path, mode: OpenMode.readOnly);
   try {
     return raw.select('PRAGMA integrity_check').single.values.single == 'ok';
+  } on SqliteException {
+    // Damage in the pages the check itself needs makes it throw instead of answering.
+    return false;
   } finally {
     raw.close();
   }

@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../avatar/avatar_look.dart';
+import '../avatar/avatar_store.dart';
 import '../data/database.dart';
 import '../meetings/meeting_rules.dart';
 import '../meetings/search.dart';
@@ -13,6 +15,8 @@ import '../topics/topic_list.dart';
 import '../topics/topic_rules.dart';
 import '../topics/topic_writer.dart';
 import 'activity_icons.dart';
+import 'avatar_screen.dart';
+import 'avatar_view.dart';
 import 'choice_tile.dart';
 import 'group_screen.dart';
 import 'group_sheets.dart';
@@ -249,6 +253,46 @@ class _PersonScreenState extends State<PersonScreen> {
     }
   }
 
+  /// #R2b, ⋮ → "Zrób awatar" / "Zmień awatar" (ISSUE-033): the creator, then "Zapisano awatar." or the bar with "Cofnij".
+  Future<void> _avatar(PersonDetails d) async {
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    final NavigatorState navigator = Navigator.of(context);
+    final AvatarLook? stored;
+    try {
+      stored = await readAvatar(widget.database, d.id);
+    } on Object {
+      unawaited(showInfoBar(messenger, 'Nie udało się odczytać awatara.'));
+      return;
+    }
+    if (!mounted) return;
+    final Object? result = await navigator.push<Object?>(
+      MaterialPageRoute(
+        builder: (_) => AvatarScreen(
+          database: widget.database,
+          personId: d.id,
+          fullName: d.fullName,
+          stored: stored,
+        ),
+      ),
+    );
+    _reload();
+    if (result is AvatarSaved) {
+      unawaited(showInfoBar(messenger, 'Zapisano awatar.'));
+    } else if (result is AvatarDeleted) {
+      unawaited(
+        showRestoreBar(
+          messenger,
+          message: 'Usunięto awatar.',
+          restore: () => restoreAvatarRow(widget.database, result.row),
+          restored: 'Przywrócono awatar.',
+          failed:
+              'Nie udało się przywrócić awatara. Jest w\u00a0kopii: ⋮ → Odtwórz z\u00a0kopii.',
+          onRestored: _reload,
+        ),
+      );
+    }
+  }
+
   /// ⋮ → "Usuń osobę" (D1 = b): only a person written down nowhere; anyone else — a dialog saying where they are.
   Future<void> _delete(PersonDetails d) async {
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
@@ -272,17 +316,21 @@ class _PersonScreenState extends State<PersonScreen> {
       );
       return;
     }
-    final String also = [
+    final List<String> also = [
       if (d.nicknames.isNotEmpty)
         d.nicknames.length == 1 ? 'ksywką' : 'ksywkami',
       if (d.hasBirthday) 'urodzinami',
-    ].join(' i ');
+      if (AvatarBook.of(context).containsKey(d.id)) 'awatarem',
+    ];
+    final String together = also.length < 2
+        ? also.join()
+        : '${also.take(also.length - 1).join(', ')} i\u00a0${also.last}';
     final bool? sure = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Usunąć osobę?'),
         content: Text(
-          '${d.fullName} zniknie z dziennika${also.isEmpty ? '' : ' razem z $also'}.',
+          '${d.fullName} zniknie z dziennika${together.isEmpty ? '' : ' razem z\u00a0$together'}.',
         ),
         actions: [
           TextButton(
@@ -342,10 +390,25 @@ class _PersonScreenState extends State<PersonScreen> {
                     PopupMenuButton<int>(
                       tooltip: 'Więcej',
                       enabled: !_busy,
-                      onSelected: (_) => unawaited(_delete(d)),
+                      onSelected: (item) =>
+                          unawaited(item == 0 ? _avatar(d) : _delete(d)),
                       itemBuilder: (context) => [
-                        const PopupMenuItem(
+                        PopupMenuItem(
                           value: 0,
+                          child: Row(
+                            children: [
+                              const Icon(Icons.face_rounded),
+                              const SizedBox(width: 12),
+                              Text(
+                                AvatarBook.of(context).containsKey(d.id)
+                                    ? 'Zmień awatar'
+                                    : 'Zrób awatar',
+                              ),
+                            ],
+                          ),
+                        ),
+                        const PopupMenuItem(
+                          value: 1,
                           child: Row(
                             children: [
                               Icon(Icons.delete_rounded),
@@ -373,6 +436,56 @@ class _PersonScreenState extends State<PersonScreen> {
               : _body(context, d),
         );
       },
+    );
+  }
+
+  /// #R2b (awatar.md #V1): the disc opens the avatar's creator; the badge says so — a plus without an avatar, a pencil
+  /// with one. Shown to others it is only a picture.
+  Widget _face(BuildContext context, PersonDetails d, bool showing) {
+    final FriendsheetPalette p = FriendsheetPalette.of(context);
+    final Widget disc = InitialDisc(id: d.id, text: d.firstName, size: 56);
+    if (showing) return ExcludeSemantics(child: disc);
+    final bool has = AvatarBook.of(context).containsKey(d.id);
+    return Semantics(
+      // Its own button, not joined with the name beside it.
+      container: true,
+      button: true,
+      enabled: !_busy,
+      label: has ? 'Awatar' : 'Bez awatara',
+      onTapHint: has ? 'zmienić' : 'zrobić',
+      excludeSemantics: true,
+      onTap: _busy ? null : () => unawaited(_avatar(d)),
+      child: InkResponse(
+        onTap: _busy ? null : () => unawaited(_avatar(d)),
+        radius: 34,
+        child: SizedBox(
+          width: 60,
+          height: 60,
+          child: Stack(
+            children: [
+              disc,
+              Positioned(
+                right: 0,
+                bottom: 0,
+                child: Container(
+                  width: 24,
+                  height: 24,
+                  decoration: BoxDecoration(
+                    color: p.primary,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: p.background, width: 2),
+                  ),
+                  child: Icon(
+                    has ? Icons.edit_rounded : Icons.add_rounded,
+                    size: has ? 13 : 16,
+                    color: p.onPrimary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -405,10 +518,8 @@ class _PersonScreenState extends State<PersonScreen> {
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
             child: Row(
               children: [
-                ExcludeSemantics(
-                  child: InitialDisc(id: d.id, text: d.firstName, size: 56),
-                ),
-                const SizedBox(width: 14),
+                _face(context, d, showing),
+                SizedBox(width: showing ? 14 : 10),
                 Expanded(
                   child: Semantics(
                     header: true,

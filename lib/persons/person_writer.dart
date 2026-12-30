@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart';
 
+import '../avatar/avatar_store.dart';
 import '../data/database.dart';
 import '../meetings/search.dart';
 import 'person_details.dart';
@@ -61,12 +62,17 @@ class BirthdaySnapshot {
   final int day;
 }
 
-/// What [deletePerson] took: the person's row with its id and their nicknames.
+/// What [deletePerson] took: the person's row with its id, their nicknames and avatar.
 class PersonSnapshot {
-  const PersonSnapshot._({required this.person, required this.nicknames});
+  const PersonSnapshot._({
+    required this.person,
+    required this.nicknames,
+    required this.avatar,
+  });
 
   final Person person;
   final List<Nickname> nicknames;
+  final AvatarRow? avatar;
 }
 
 /// A step a test may fail the transaction after.
@@ -388,8 +394,9 @@ Future<void> restoreBirthday(
   );
 });
 
-/// Deletes person [id] with their nicknames (D1 = b) and returns what it took. A person written down anywhere — at a
-/// meeting, in a pair, a group, a topic or with a photo — is not deleted: [PersonHasLinks], nothing written.
+/// Deletes person [id] with their nicknames and avatar (D1 = b) and returns what it took. A person written down
+/// anywhere — at a meeting, in a pair, a group, a topic or with a photo — is not deleted: [PersonHasLinks], nothing
+/// written.
 Future<PersonSnapshot> deletePerson(
   FriendsheetDatabase db,
   int id, {
@@ -401,13 +408,15 @@ Future<PersonSnapshot> deletePerson(
   final List<Nickname> nicknames = await _nicknames(db, id);
   await (db.delete(db.nicknames)..where((n) => n.personId.equals(id))).go();
   await afterStep?.call('nicknames');
+  final AvatarRow? avatar = await takeAvatarRow(db, id);
+  await afterStep?.call('avatar');
   await (db.delete(db.persons)..where((p) => p.id.equals(id))).go();
   await afterStep?.call('person');
-  return PersonSnapshot._(person: person, nicknames: nicknames);
+  return PersonSnapshot._(person: person, nicknames: nicknames, avatar: avatar);
 });
 
-/// "Cofnij" of [deletePerson]: the person with the same id, then their nicknames in their places. Fails — having
-/// written nothing — when the id was taken meanwhile.
+/// "Cofnij" of [deletePerson]: the person with the same id, then their nicknames in their places and the avatar. Fails —
+/// having written nothing — when the id was taken meanwhile.
 Future<void> restorePerson(
   FriendsheetDatabase db,
   PersonSnapshot snapshot, {
@@ -419,6 +428,9 @@ Future<void> restorePerson(
   await afterStep?.call('person');
   for (final Nickname n in snapshot.nicknames) {
     await db.into(db.nicknames).insert(n, mode: InsertMode.insertOrAbort);
+  }
+  if (snapshot.avatar case final AvatarRow avatar) {
+    await db.into(db.avatars).insert(avatar, mode: InsertMode.insertOrAbort);
   }
 });
 

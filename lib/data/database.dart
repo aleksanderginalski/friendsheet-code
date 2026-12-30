@@ -3,10 +3,12 @@ import 'dart:io';
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 
+import 'database.steps.dart';
+
 part 'database.g.dart';
 
-// Schema v1 — friendsheet-vault/04_ARCHITECTURE/data-model.md (ISSUE-003). The model's "why" lives there; these comments
-// say only what each table must not lose.
+// Schema v2 — friendsheet-vault/04_ARCHITECTURE/data-model.md (ISSUE-003; v2 = avatars, ISSUE-033). The model's "why"
+// lives there; these comments say only what each table must not lose.
 //
 // Identity (ADR-001): every `id` is a number the database gives. A record carried over from the first version keeps the
 // Firestore document id in `legacy_id` — the photo index (ISSUE-018) and the field-by-field comparison of the import
@@ -206,6 +208,22 @@ class PersonMedia extends Table {
   Set<Column<Object>> get primaryKey => {personId, mediaId};
 }
 
+/// How a person looks on the screen (ISSUE-033, vault ADR-007): the avatar's choices by name, one JSON object with its
+/// keys in a fixed order (avatar_look.dart) — always read and written whole, so a new hairstyle needs no migration. A
+/// person without a row keeps the initial.
+@DataClassName('AvatarRow')
+class Avatars extends Table {
+  IntColumn get personId => integer().references(Persons, #id)();
+  TextColumn get look => text()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {personId};
+}
+
+/// Tables added after schema v1, with the version that brought them. Even an empty one changes the data fingerprint, so
+/// a fingerprint recorded earlier (import_record.dart) is compared without the ones that came later.
+const Map<String, int> tablesAddedIn = {'avatars': 2};
+
 @DriftDatabase(
   tables: [
     Meetings,
@@ -223,6 +241,7 @@ class PersonMedia extends Table {
     Media,
     MeetingMedia,
     PersonMedia,
+    Avatars,
   ],
 )
 class FriendsheetDatabase extends _$FriendsheetDatabase {
@@ -235,7 +254,7 @@ class FriendsheetDatabase extends _$FriendsheetDatabase {
 
   /// Stored in `PRAGMA user_version`. Every bump ships with a migration step in [migration], tested from the version
   /// before, and a new schema export (README → Baza danych).
-  static const int currentSchemaVersion = 1;
+  static const int currentSchemaVersion = 2;
 
   @override
   int get schemaVersion => currentSchemaVersion;
@@ -249,15 +268,29 @@ class FriendsheetDatabase extends _$FriendsheetDatabase {
       await customStatement('PRAGMA user_version = $currentSchemaVersion');
     }),
     // Never "drop and recreate": the data is the author's and irreplaceable. drift calls this for any other version in
-    // the file — older or newer than the app — and drift writes the new version only if this returns. Until v2 brings
-    // its first step, both directions stop the opening and leave the file as it is.
+    // the file — older or newer than the app. A newer one stops the opening and stays as it is. All steps and the
+    // version number are one transaction: interrupted anywhere, the file is the old version, whole.
     onUpgrade: (m, from, to) async {
-      throw StateError(
-        'Database schema v$from, app schema v$to: no migration step. The file was not changed.',
-      );
+      if (from > to) {
+        throw StateError(
+          'Database schema v$from, app schema v$to: no migration step. The file was not changed.',
+        );
+      }
+      await transaction(() async {
+        await _steps(m, from, to);
+        await customStatement('PRAGMA user_version = $to');
+      });
     },
     beforeOpen: (details) async {
       await customStatement('PRAGMA foreign_keys = ON');
     },
   );
 }
+
+/// One step per version (`database.steps.dart` keeps each schema as it was then).
+final OnUpgrade _steps = stepByStep(
+  // ISSUE-033: a new, empty table. No row that was there is touched.
+  from1To2: (m, schema) async {
+    await m.createTable(schema.avatars);
+  },
+);

@@ -119,8 +119,7 @@ Future<ImportReport> importCopy(
   // D4 = a (ISSUE-010): anything changed here since the last import — a correction, a deletion — stops it. An empty
   // database has nothing to lose; a database without a record (or with an unreadable one) cannot be vouched for.
   if (memory != null && !await _isEmpty(db)) {
-    final String? last = await memory.lastFingerprint();
-    if (last == null || last != await memory.fingerprintOf(db)) {
+    if (!await memory.unchanged(db)) {
       return ImportReport(
         problems: const [ImportProblem(changedHereMessage, 1)],
         inFile: inFile,
@@ -186,9 +185,9 @@ Future<bool> _isEmpty(GeneratedDatabase db) async =>
     ) ==
     0;
 
-/// Records that no copy holds: made in this app (no `legacy_id`) or photos. None can exist before ISSUE-009 and
-/// ISSUE-017; the import refuses rather than delete them — for photos the decision of ISSUE-017 (D1 = a, vault ADR-005):
-/// a photo counts once, as its `media` row, not once more for each link.
+/// Records that no copy holds: made in this app (no `legacy_id`), photos or avatars. The import refuses rather than
+/// delete them — for photos the decision of ISSUE-017 (D1 = a, vault ADR-005): a photo counts once, as its `media` row,
+/// not once more for each link; an avatar the same way (ISSUE-033, ADR-007).
 Future<int> recordsMadeInThisApp(GeneratedDatabase db) async {
   int total = 0;
   for (final String table in const [
@@ -204,6 +203,7 @@ Future<int> recordsMadeInThisApp(GeneratedDatabase db) async {
     );
   }
   total += await _count(db, 'SELECT COUNT(*) FROM media');
+  total += await _count(db, 'SELECT COUNT(*) FROM avatars');
   return total;
 }
 
@@ -288,8 +288,8 @@ class _Mismatch implements Exception {
   final List<ImportProblem> diffs;
 }
 
-/// Deletes what an import wrote, children before parents (foreign keys are on). The photo tables are not touched: the
-/// import refuses when they hold anything ([recordsMadeInThisApp]).
+/// Deletes what an import wrote, children before parents (foreign keys are on). The photo tables and the avatars are not
+/// touched: the import refuses when they hold anything ([recordsMadeInThisApp]).
 Future<void> _deleteImported(FriendsheetDatabase db) async {
   for (final String table in const [
     'notes',

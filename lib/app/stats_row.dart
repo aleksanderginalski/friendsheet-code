@@ -9,6 +9,7 @@ import 'activity_icons.dart';
 import 'choice_tile.dart';
 import 'person_row.dart';
 import 'polish.dart';
+import 'sheet_title.dart';
 import 'stats_race.dart';
 import 'theme.dart';
 
@@ -579,24 +580,8 @@ class PickerSheet extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 4, 4),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Semantics(
-                    header: true,
-                    child: Text(title, style: theme.textTheme.titleLarge),
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Zamknij',
-                  onPressed: () => Navigator.of(context).pop(),
-                  icon: const Icon(Icons.close_rounded),
-                ),
-              ],
-            ),
-          ),
+          SheetTitle(title),
+          const SizedBox(height: 4),
           if (about case final String about)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),

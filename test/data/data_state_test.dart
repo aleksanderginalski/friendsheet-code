@@ -24,7 +24,7 @@ void main() {
       final DataState a = await readDataState(db, mediaDir: Directory('brak'));
       final DataState b = await readDataState(db, mediaDir: Directory('brak'));
       expect(b.fingerprint, a.fingerprint);
-      expect(a.schemaVersion, 1);
+      expect(a.schemaVersion, FriendsheetDatabase.currentSchemaVersion);
       expect(a.rowCounts['meetings'], 6);
       expect(a.rowCounts.keys, isNot(contains('sqlite_sequence')));
       expect(a.mediaFileCount, 0);

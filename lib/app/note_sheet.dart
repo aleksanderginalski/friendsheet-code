@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../data/database.dart';
 import '../meetings/notes.dart';
 import 'lip_button.dart';
+import 'sheet_title.dart';
 import 'theme.dart';
 
 /// What the note's sheet hands back.
@@ -242,7 +243,7 @@ class _NoteSheetState extends State<_NoteSheet> {
           child: SafeArea(
             top: false,
             child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              padding: const EdgeInsets.only(bottom: 12),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -253,106 +254,96 @@ class _NoteSheetState extends State<_NoteSheet> {
                     onClose: () => Navigator.of(context).maybePop(),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [const SheetHandle(), SheetTitle(title)],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const SheetHandle(),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Semantics(
-                                header: true,
-                                child: Text(
-                                  title,
-                                  style: theme.textTheme.titleLarge,
+                        // #P11: what the note is about.
+                        Text(
+                          widget.meetingName.trim(),
+                          maxLines: large ? 2 : 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodyLarge?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          widget.about,
+                          maxLines: large ? 2 : 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: p.textMuted,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        // #P12: active at once, with the keyboard; Enter is a new line.
+                        TextField(
+                          controller: _text,
+                          autofocus: true,
+                          // Not disabled while writing: that would take the keyboard away, and a failed write keeps the text.
+                          readOnly: _busy,
+                          keyboardType: TextInputType.multiline,
+                          textCapitalization: TextCapitalization.sentences,
+                          minLines: 3,
+                          maxLines: 8,
+                          decoration: const InputDecoration(
+                            hintText: 'Kilka słów: co się działo?',
+                          ),
+                          onChanged: (_) => setState(() {}),
+                        ),
+                        if (emptied)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 6),
+                            child: Text(
+                              'Pusta notatka się nie zapisze. Żeby ją usunąć: „Usuń notatkę”.',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: p.textMuted,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        // #P13
+                        if (_editing)
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: TextButton.icon(
+                              onPressed: _busy
+                                  ? null
+                                  : () => unawaited(_delete()),
+                              icon: const Icon(Icons.delete_rounded, size: 20),
+                              label: const Text('Usuń notatkę'),
+                            ),
+                          )
+                        else
+                          const SizedBox(height: 12),
+                        // #P14
+                        LipButton.filled(
+                          label: 'Zapisz notatkę',
+                          onPressed: _canSave && !_busy
+                              ? () => unawaited(_save())
+                              : null,
+                        ),
+                        if (_failure != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Semantics(
+                              liveRegion: true,
+                              child: Text(
+                                _failure!,
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: theme.colorScheme.error,
                                 ),
                               ),
                             ),
-                            IconButton(
-                              icon: const Icon(Icons.close_rounded),
-                              tooltip: 'Zamknij',
-                              onPressed: () => Navigator.of(context).maybePop(),
-                            ),
-                          ],
-                        ),
+                          ),
                       ],
                     ),
                   ),
-                  // #P11: what the note is about.
-                  Text(
-                    widget.meetingName.trim(),
-                    maxLines: large ? 2 : 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  Text(
-                    widget.about,
-                    maxLines: large ? 2 : 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: p.textMuted,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  // #P12: active at once, with the keyboard; Enter is a new line.
-                  TextField(
-                    controller: _text,
-                    autofocus: true,
-                    // Not disabled while writing: that would take the keyboard away, and a failed write keeps the text.
-                    readOnly: _busy,
-                    keyboardType: TextInputType.multiline,
-                    textCapitalization: TextCapitalization.sentences,
-                    minLines: 3,
-                    maxLines: 8,
-                    decoration: const InputDecoration(
-                      hintText: 'Kilka słów: co się działo?',
-                    ),
-                    onChanged: (_) => setState(() {}),
-                  ),
-                  if (emptied)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: Text(
-                        'Pusta notatka się nie zapisze. Żeby ją usunąć: „Usuń notatkę”.',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: p.textMuted,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  // #P13
-                  if (_editing)
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton.icon(
-                        onPressed: _busy ? null : () => unawaited(_delete()),
-                        icon: const Icon(Icons.delete_rounded, size: 20),
-                        label: const Text('Usuń notatkę'),
-                      ),
-                    )
-                  else
-                    const SizedBox(height: 12),
-                  // #P14
-                  LipButton.filled(
-                    label: 'Zapisz notatkę',
-                    onPressed: _canSave && !_busy
-                        ? () => unawaited(_save())
-                        : null,
-                  ),
-                  if (_failure != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Semantics(
-                        liveRegion: true,
-                        child: Text(
-                          _failure!,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: theme.colorScheme.error,
-                          ),
-                        ),
-                      ),
-                    ),
                 ],
               ),
             ),
@@ -399,7 +390,8 @@ class SheetHandle extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ExcludeSemantics(
     child: SizedBox(
-      height: 28,
+      // As high as the system's own handle, so the title and the cross stand where they do in the other sheets.
+      height: 48,
       child: Center(
         child: Container(
           width: 32,

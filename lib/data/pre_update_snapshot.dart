@@ -1,6 +1,5 @@
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 import 'database.dart';
@@ -43,6 +42,7 @@ File? takePreUpdateSnapshot({
   required Directory dir,
   int currentVersion = FriendsheetDatabase.currentSchemaVersion,
   int keep = preUpdateSnapshotsKept,
+  void Function(String line) log = print,
 }) {
   if (!database.existsSync()) return null;
   final Database raw = sqlite3.open(database.path, mode: OpenMode.readWrite);
@@ -57,7 +57,7 @@ File? takePreUpdateSnapshot({
     raw.execute('VACUUM INTO ?', [partial.path]);
     partial.renameSync(snapshot.path);
     _keepNewest(dir, keep);
-    debugPrint(
+    log(
       'FRIENDSHEET_SNAPSHOT v$version -> v$currentVersion ${snapshot.lengthSync()} B',
     );
     return snapshot;

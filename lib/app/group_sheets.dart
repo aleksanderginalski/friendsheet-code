@@ -417,6 +417,7 @@ class _MembersSheetState extends State<_MembersSheet> {
           decoration: InputDecoration(
             hintText: 'Dodaj: imię, nazwisko albo ksywka',
             hintMaxLines: 2,
+            maintainHintSize: false,
             prefixIcon: const Icon(Icons.search_rounded),
             suffixIcon: q.isEmpty
                 ? null

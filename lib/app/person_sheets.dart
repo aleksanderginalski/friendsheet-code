@@ -11,6 +11,7 @@ import '../persons/person_rules.dart';
 import '../persons/person_writer.dart';
 import 'choice_tile.dart';
 import 'lip_button.dart';
+import 'sheet_title.dart';
 import 'theme.dart';
 
 // The sheets of a person's screen (ISSUE-012; vault 05_DESIGN/osoba.md #R10–#R13): a nickname, the birthday, the first
@@ -127,62 +128,59 @@ class SheetFrame extends StatelessWidget {
         child: SafeArea(
           top: false,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            padding: const EdgeInsets.only(bottom: 12),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Semantics(
-                        header: true,
-                        child: Text(title, style: theme.textTheme.titleLarge),
-                      ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.close_rounded),
-                      tooltip: 'Zamknij',
-                      onPressed: () => Navigator.of(context).maybePop(),
-                    ),
-                  ],
-                ),
-                if (about case final String about)
-                  Text(
-                    about,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: p.textMuted,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                const SizedBox(height: 10),
-                ?top,
+                SheetTitle(title),
                 Flexible(
-                  child: SingleChildScrollView(
-                    controller: scroll,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
                     child: Column(
+                      mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: children,
+                      children: [
+                        if (about case final String about)
+                          Text(
+                            about,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: p.textMuted,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        const SizedBox(height: 10),
+                        ?top,
+                        Flexible(
+                          child: SingleChildScrollView(
+                            controller: scroll,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: children,
+                            ),
+                          ),
+                        ),
+                        if (save case final Widget save) ...[
+                          const SizedBox(height: 12),
+                          save,
+                        ],
+                        if (failure != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Semantics(
+                              liveRegion: true,
+                              child: Text(
+                                failure!,
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: theme.colorScheme.error,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                 ),
-                if (save case final Widget save) ...[
-                  const SizedBox(height: 12),
-                  save,
-                ],
-                if (failure != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        failure!,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: theme.colorScheme.error,
-                        ),
-                      ),
-                    ),
-                  ),
               ],
             ),
           ),
