@@ -10,6 +10,7 @@ import 'package:friendsheet/import/copy_documents.dart';
 class FakeCopyDocuments implements CopyDocuments {
   FakeCopyDocuments({
     this.content,
+    this.bytes,
     this.name = 'kopia-wymyslona.json',
     this.openError,
     this.infoError = false,
@@ -20,6 +21,12 @@ class FakeCopyDocuments implements CopyDocuments {
 
   /// What the picked file holds; null = the author closes the window.
   String? content;
+
+  /// A picked file that is not text (a photo package, ISSUE-018); wins over [content].
+  List<int>? bytes;
+
+  List<int>? get _picked =>
+      bytes ?? (content == null ? null : utf8.encode(content!));
   String? name;
 
   /// A channel code thrown by [openDocument] / [readFile].
@@ -47,13 +54,13 @@ class FakeCopyDocuments implements CopyDocuments {
     opened++;
     if (openGate != null) await openGate!.future;
     if (openError != null) throw PlatformException(code: openError!);
-    return content == null ? null : uri;
+    return _picked == null ? null : uri;
   }
 
   @override
   Future<DocumentInfo> documentInfo(String uri) async {
     if (infoError) throw PlatformException(code: 'no_access');
-    return DocumentInfo(name: name, size: utf8.encode(content!).length);
+    return DocumentInfo(name: name, size: _picked!.length);
   }
 
   @override
@@ -66,7 +73,7 @@ class FakeCopyDocuments implements CopyDocuments {
     lastTarget = target;
     if (readGate != null) await readGate!.future;
     if (readError != null) throw PlatformException(code: readError!);
-    await target.writeAsString(content!);
+    await target.writeAsBytes(_picked!);
   }
 
   @override

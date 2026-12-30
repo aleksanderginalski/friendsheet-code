@@ -144,7 +144,7 @@ Future<bool> runPhotoCheck(File copy, Directory folder, StringSink out) async {
         (m) => File('${mediaDir.path}/${m.relativePath}').existsSync(),
       ),
     );
-    check('pozycje 0, 1, 2… bez dziur', await _gaplessPositions(db));
+    check('pozycje 0, 1, 2… bez dziur', await gaplessPositions(db));
     await rehash();
     final String withPhotos = await fingerprint();
     check('odcisk po dodaniu inny', withPhotos != start);
@@ -232,56 +232,23 @@ Future<bool> runPhotoCheck(File copy, Directory folder, StringSink out) async {
     check('odcisk po sprzątaniu = przed', await fingerprint() == withPhotos);
 
     // 7. A backup written and opened again.
-    final File snapshot = File('${work.path}/migawka.db');
-    await db.customStatement('VACUUM INTO ?', [snapshot.path]);
-    final X25519Identity identity = X25519Identity.generate();
-    final File backup = File('${work.path}/kopia.age');
-    final BackupManifest manifest = await writeEncryptedBackup(
-      snapshot: snapshot,
-      days: const [],
-      mediaDir: mediaDir,
-      recipient: identity.recipient,
-      output: backup,
-      createdAt: now.toUtc(),
+    final OpenedBackup backup = await backupAndOpen(
+      db,
+      mediaDir,
+      work,
+      now: now,
     );
     check(
       'kopia: odcisk w manifeście = odcisk danych',
-      manifest.dataFingerprint == withPhotos,
-    );
-    final Directory opened = Directory('${work.path}/otwarta')..createSync();
-    final List<TarEntry> entries = await extractTar(
-      ageDecrypt(backup.openRead(), [identity]).transform(gzip.decoder),
-      opened,
-      maxBytes: 1 << 34,
-    );
-    final int mediaEntries = entries
-        .where((e) => e.path.startsWith(backupMediaPrefix))
-        .length;
-    final Database raw = sqlite3.open(
-      '${opened.path}/$backupDatabaseName',
-      mode: OpenMode.readOnly,
-    );
-    final ReadOnlyDatabase restored = ReadOnlyDatabase(
-      NativeDatabase.opened(raw),
-      raw.userVersion,
-    );
-    final Directory openedMedia = Directory('${opened.path}/media');
-    final String restoredPrint = (await readDataState(
-      restored,
-      mediaDir: openedMedia,
-    )).fingerprint;
-    await restored.close();
-    final Map<String, List<int>> openedDigests = await digestMediaFiles(
-      openedMedia,
-      listMediaFiles(openedMedia),
+      backup.manifestFingerprint == withPhotos,
     );
     check(
-      'kopia otwarta: zdjęć $mediaEntries z $photos, odcisk ${restoredPrint.substring(0, 16)} = ${withPhotos.substring(0, 16)}',
-      mediaEntries == photos && restoredPrint == withPhotos,
+      'kopia otwarta: zdjęć ${backup.photos} z $photos, odcisk ${backup.fingerprint.substring(0, 16)} = ${withPhotos.substring(0, 16)}',
+      backup.photos == photos && backup.fingerprint == withPhotos,
     );
     check(
       'kopia otwarta: te same SHA-256 plików',
-      _sameDigests(openedDigests, digests),
+      sameDigests(backup.digests, digests),
     );
 
     // 8. Every photo deleted and swept: the import's fingerprint again, and the import goes on.
@@ -311,7 +278,82 @@ Future<bool> runPhotoCheck(File copy, Directory folder, StringSink out) async {
   return ok;
 }
 
-Future<bool> _gaplessPositions(FriendsheetDatabase db) async {
+/// What came out of a backup of [db] written and opened again.
+class OpenedBackup {
+  const OpenedBackup({
+    required this.bytes,
+    required this.manifestFingerprint,
+    required this.fingerprint,
+    required this.photos,
+    required this.digests,
+  });
+
+  /// The size of the encrypted file.
+  final int bytes;
+  final String manifestFingerprint;
+
+  /// Of the opened data.
+  final String fingerprint;
+  final int photos;
+  final Map<String, List<int>> digests;
+}
+
+/// Writes an encrypted backup of [db] with [mediaDir] into [work] with the app's own code and opens it again with a
+/// throw-away key (also tool/photo_package_check.dart).
+Future<OpenedBackup> backupAndOpen(
+  FriendsheetDatabase db,
+  Directory mediaDir,
+  Directory work, {
+  required DateTime now,
+}) async {
+  final File snapshot = File('${work.path}/migawka.db');
+  await db.customStatement('VACUUM INTO ?', [snapshot.path]);
+  final X25519Identity identity = X25519Identity.generate();
+  final File backup = File('${work.path}/kopia.age');
+  final BackupManifest manifest = await writeEncryptedBackup(
+    snapshot: snapshot,
+    days: const [],
+    mediaDir: mediaDir,
+    recipient: identity.recipient,
+    output: backup,
+    createdAt: now.toUtc(),
+  );
+  final Directory opened = Directory('${work.path}/otwarta')..createSync();
+  final List<TarEntry> entries = await extractTar(
+    ageDecrypt(backup.openRead(), [identity]).transform(gzip.decoder),
+    opened,
+    maxBytes: 1 << 34,
+  );
+  final Database raw = sqlite3.open(
+    '${opened.path}/$backupDatabaseName',
+    mode: OpenMode.readOnly,
+  );
+  final ReadOnlyDatabase restored = ReadOnlyDatabase(
+    NativeDatabase.opened(raw),
+    raw.userVersion,
+  );
+  final Directory openedMedia = Directory('${opened.path}/media');
+  final Map<String, List<int>> digests = await digestMediaFiles(
+    openedMedia,
+    listMediaFiles(openedMedia),
+  );
+  final String fingerprint = (await readDataState(
+    restored,
+    mediaDir: openedMedia,
+    mediaDigests: digests,
+  )).fingerprint;
+  await restored.close();
+  return OpenedBackup(
+    bytes: await backup.length(),
+    manifestFingerprint: manifest.dataFingerprint,
+    fingerprint: fingerprint,
+    photos: entries.where((e) => e.path.startsWith(backupMediaPrefix)).length,
+    digests: digests,
+  );
+}
+
+/// Whether every meeting's and person's photos stand at 0, 1, 2… without gaps.
+Future<bool> gaplessPositions(FriendsheetDatabase db) async {
   for (final String sql in const [
     'SELECT meeting_id AS o, COUNT(*) AS n, MIN(position) AS lo, MAX(position) AS hi FROM meeting_media GROUP BY meeting_id',
     'SELECT person_id AS o, COUNT(*) AS n, MIN(position) AS lo, MAX(position) AS hi FROM person_media GROUP BY person_id',
@@ -325,7 +367,8 @@ Future<bool> _gaplessPositions(FriendsheetDatabase db) async {
   return true;
 }
 
-bool _sameDigests(Map<String, List<int>> a, Map<String, List<int>> b) {
+/// The same files with the same content.
+bool sameDigests(Map<String, List<int>> a, Map<String, List<int>> b) {
   if (a.length != b.length) return false;
   for (final MapEntry<String, List<int>> e in a.entries) {
     final List<int>? other = b[e.key];

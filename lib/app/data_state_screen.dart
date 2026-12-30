@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -13,12 +14,17 @@ import '../import/firebase_copy.dart';
 import '../import/import_from_document.dart';
 import '../import/import_record.dart';
 import '../import/importer.dart';
+import '../packages/package_from_document.dart';
+import '../packages/photo_package_loader.dart';
 import 'backup_setup_screen.dart';
 import 'backup_warning.dart';
 import 'bar_title.dart';
 import 'data_rows.dart';
 import 'lip_button.dart';
+import 'photo_package_screen.dart';
+import 'polish.dart';
 import 'restore_notice.dart';
+import 'theme.dart';
 import 'warning_box.dart';
 
 // The warning's sentences moved to backup_warning.dart in ISSUE-009: the start screen shows the same warning.
@@ -122,6 +128,117 @@ class _DataStateScreenState extends State<DataStateScreen>
   /// before the window covers the screen got the channel's "busy" and showed a refusal for a window already closed).
   bool _busy = false;
 
+  /// A photo package is being checked, and why the last one was not opened (paczka-z-komputera.md #K1).
+  bool _checkingPackage = false;
+  String? _packageProblem;
+
+  /// What the last package put in, for "Cofnij" (#K7), and the sentence once it is taken back.
+  PackageAddition? _addedPackage;
+  String? _packageNote;
+  bool _undoingPackage = false;
+  final GlobalKey _packageResultKey = GlobalKey();
+
+  /// "Wczytaj paczkę zdjęć" (ISSUE-018): the window, the check, the summary; what the author agreed to can be taken back
+  /// with "Cofnij" here (#K7).
+  Future<void> _loadPackage() async {
+    if (_busy || _backingUp) return;
+    _busy = true;
+    setState(() {
+      _packageProblem = null;
+      _packageNote = null;
+    });
+    final NavigatorState navigator = Navigator.of(context);
+    PackageAddition? added;
+    String? problem;
+    try {
+      final PickedPackage picked = await pickPhotoPackage(
+        widget.documents,
+        await widget.cacheDirectory(),
+        widget.location,
+        onPicked: () {
+          if (mounted) setState(() => _checkingPackage = true);
+        },
+      );
+      switch (picked) {
+        case PackageNotPicked():
+          break;
+        case PackageNotOpened(:final String message):
+          problem = message;
+        case PackageOpened(:final package):
+          final bool imported =
+              await FileImportMemory(widget.location).lastFingerprint() != null;
+          if (mounted) {
+            setState(() => _checkingPackage = false);
+            added = await navigator.push(
+              MaterialPageRoute<PackageAddition>(
+                builder: (_) => PhotoPackageScreen(
+                  database: widget.database,
+                  mediaDir: widget.location.mediaDir,
+                  package: package,
+                  lock: widget.backup.lock,
+                  warnAboutImport: imported,
+                ),
+              ),
+            );
+          }
+      }
+    } on Object {
+      problem = 'Nie udało się wczytać paczki. Spróbuj jeszcze raz.';
+    } finally {
+      _busy = false;
+      final Directory staging = packageStagingDir(widget.location);
+      try {
+        if (staging.existsSync()) staging.deleteSync(recursive: true);
+      } on FileSystemException {
+        // The next start empties it (clearPhotoStaging).
+      }
+    }
+    if (!mounted) return;
+    if (added != null && added.photoCount == 0) added = null;
+    setState(() {
+      _checkingPackage = false;
+      _packageProblem = problem;
+      if (added != null) {
+        _addedPackage = added;
+        _packageNote = null;
+        _state = _read();
+      }
+    });
+    if (problem != null || added != null) _scrollTo(_packageResultKey);
+    if (added != null) unawaited(widget.backup.requestBackgroundIfChanged());
+  }
+
+  /// #K7: takes the whole package back. It stays possible until the author leaves this screen — a bar that goes after
+  /// four seconds is too little for a hundred photos at once.
+  Future<void> _undoPackage(PackageAddition added) async {
+    if (_busy || _backingUp) return;
+    _busy = true;
+    setState(() => _undoingPackage = true);
+    bool undone = false;
+    try {
+      await undoPhotoPackage(widget.database, added);
+      undone = true;
+    } on Object {
+      // One transaction: every photo is still at its meeting.
+    } finally {
+      _busy = false;
+    }
+    if (!mounted) return;
+    setState(() {
+      _undoingPackage = false;
+      if (undone) {
+        _addedPackage = null;
+        _packageNote =
+            'Cofnięto. Zdjęć z\u00a0tej paczki nie ma w\u00a0dzienniku.';
+        _state = _read();
+      } else {
+        _packageProblem =
+            'Nie udało się cofnąć. Zdjęcia zostały przy spotkaniach. Spróbuj jeszcze raz.';
+      }
+    });
+    _scrollTo(_packageResultKey);
+  }
+
   Future<void> _import() async {
     if (_busy || _backingUp) return;
     _busy = true;
@@ -160,16 +277,20 @@ class _DataStateScreenState extends State<DataStateScreen>
       }
     });
     if (result is ImportCancelled) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final BuildContext? target = _resultKey.currentContext;
-      if (target != null && target.mounted) {
-        Scrollable.ensureVisible(
-          target,
-          duration: const Duration(milliseconds: 300),
-        );
-      }
-    });
+    _scrollTo(_resultKey);
   }
+
+  /// Brings what just appeared under a button onto the screen, once it is laid out.
+  void _scrollTo(GlobalKey key) =>
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final BuildContext? target = key.currentContext;
+        if (target != null && target.mounted) {
+          Scrollable.ensureVisible(
+            target,
+            duration: const Duration(milliseconds: 300),
+          );
+        }
+      });
 
   @override
   Widget build(BuildContext context) {
@@ -215,6 +336,8 @@ class _DataStateScreenState extends State<DataStateScreen>
                 ..._backupSection(context),
                 const Divider(height: 32),
                 ..._importSection(context, canImport: state != null),
+                const Divider(height: 32),
+                ..._packageSection(context, canLoad: state != null),
               ],
             );
           },
@@ -364,6 +487,133 @@ class _DataStateScreenState extends State<DataStateScreen>
       if (_result != null)
         KeyedSubtree(key: _resultKey, child: _ResultPanel(_result!)),
     ];
+  }
+
+  /// paczka-z-komputera.md #K1
+  List<Widget> _packageSection(BuildContext context, {required bool canLoad}) {
+    final ThemeData theme = Theme.of(context);
+    final TextStyle? help = theme.textTheme.bodyMedium?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    return [
+      const SectionHeader('Zdjęcia z\u00a0komputera'),
+      Text(
+        'Paczkę ze zdjęciami przygotowuje narzędzie na komputerze. Zanim cokolwiek się doda, zobaczysz, co w\u00a0niej '
+        'jest.',
+        style: help,
+      ),
+      const SizedBox(height: 12),
+      Stack(
+        children: [
+          // The button keeps its place while the package is checked, so nothing below or above it jumps.
+          Visibility(
+            visible: !_checkingPackage,
+            maintainSize: true,
+            maintainAnimation: true,
+            maintainState: true,
+            child: SizedBox(
+              width: double.infinity,
+              child: LipButton.outlined(
+                label: 'Wczytaj paczkę zdjęć',
+                onPressed:
+                    canLoad &&
+                        !_backingUp &&
+                        !_importing &&
+                        !_undoingPackage &&
+                        !_checkingPackage
+                    ? _loadPackage
+                    : null,
+              ),
+            ),
+          ),
+          if (_checkingPackage)
+            Positioned.fill(
+              child: Row(
+                children: [
+                  const SizedBox(
+                    width: 24,
+                    height: 24,
+                    child: CircularProgressIndicator(strokeWidth: 3),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(child: Text('Sprawdzam paczkę…', style: help)),
+                ],
+              ),
+            ),
+        ],
+      ),
+      if (_packageProblem != null ||
+          _packageNote != null ||
+          _addedPackage != null)
+        Padding(
+          key: _packageResultKey,
+          padding: const EdgeInsets.only(top: 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (_packageProblem != null)
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    _packageProblem!,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.error,
+                    ),
+                  ),
+                ),
+              if (_packageNote != null)
+                Semantics(
+                  liveRegion: true,
+                  child: Text(_packageNote!, style: help),
+                ),
+              if (_addedPackage case final PackageAddition added)
+                _AddedPackage(
+                  count: added.photoCount,
+                  onUndo: _undoingPackage || _checkingPackage || _backingUp
+                      ? null
+                      : () => _undoPackage(added),
+                ),
+            ],
+          ),
+        ),
+    ];
+  }
+}
+
+/// #K7: what the package put in, with "Cofnij" as long as the author stays here.
+class _AddedPackage extends StatelessWidget {
+  const _AddedPackage({required this.count, required this.onUndo});
+
+  final int count;
+  final VoidCallback? onUndo;
+
+  @override
+  Widget build(BuildContext context) {
+    final TextTheme text = Theme.of(context).textTheme;
+    final FriendsheetPalette p = FriendsheetPalette.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          liveRegion: true,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Dodano $count\u00a0${plural(count, 'zdjęcie', 'zdjęcia', 'zdjęć')}.',
+                style: text.titleMedium?.copyWith(color: p.text),
+              ),
+              Text(
+                'Cofnąć możesz, dopóki nie wyjdziesz z\u00a0tego ekranu.',
+                style: text.bodyMedium?.copyWith(color: p.textMuted),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        LipButton.outlined(label: 'Cofnij dodanie zdjęć', onPressed: onUndo),
+      ],
+    );
   }
 }
 

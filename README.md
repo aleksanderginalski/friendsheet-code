@@ -203,6 +203,27 @@ wzór: Grobing (jego ADR-008).
   usunięcie z „Cofnij” daje ten sam odcisk, kopia zapisana i otwarta ma ten sam odcisk i te same pliki, import odmawia i znów przechodzi,
   gdy zdjęć nie ma. Narzędzie wypisuje same liczby i odciski, a na końcu usuwa swój folder.
 
+### Zdjęcia z folderu na komputerze
+
+Zdjęcia, które leżą na komputerze, wchodzą do dziennika jedną paczką (ISSUE-018). Decyzja o formacie w vaulcie:
+[`ADR-006`](https://github.com/aleksanderginalski/friendsheet-vault/blob/main/04_ARCHITECTURE/decisions/ADR-006-package-from-the-computer.md).
+
+1. **Na komputerze**, z folderem na wynik poza repozytoriami:
+
+   ```sh
+   dart run tool/photo_folder.dart <kopia pierwszej wersji.json> <spis.csv> <folder ze zdjęciami> <folder na wynik>
+   ```
+
+   Otwiera się strona, która działa tylko na tym komputerze. Zdjęcia oznaczone w spisie jako pewne wchodzą same, resztę zatwierdzasz:
+   Enter — to spotkanie, P — pomiń, Z — cofnij. Decyzje zapisują się od razu, więc można przerwać i wrócić. „Zbuduj paczkę” tworzy plik
+   `paczka-zdjec-<dzień>.tar`: zdjęcia zmniejszone do 2048 px, bez EXIF.
+2. **Kablem** skopiuj plik do telefonu, na przykład do folderu Pobrane.
+3. **W aplikacji:** ⋮ → „Stan danych” → „Wczytaj paczkę zdjęć”. Najpierw podsumowanie, zapis dopiero po „Dodaj”. Ta sama paczka drugi raz
+   nic nie dodaje.
+
+Paczka nie jest zaszyfrowana: nie wysyłaj jej przez chmurę, a po wczytaniu usuń z telefonu. **Sprawdzenie na prawdziwych danych**, same
+liczby: `dart run tool/photo_package_check.dart <kopia> <spis> <folder ze zdjęciami> <folder poza repo>`.
+
 ## Import z pierwszej wersji
 
 Aplikacja przenosi dane z kopii konta Firebase pierwszej wersji (`lib/import/`). Mapa pól jest w

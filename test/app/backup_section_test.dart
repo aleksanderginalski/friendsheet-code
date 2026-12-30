@@ -389,7 +389,7 @@ void main() {
       );
       expect(
         notice.style!.color,
-        Theme.of(tester.element(find.text('Kopia zapasowa'))).colorScheme.error,
+        Theme.of(tester.element(find.byWidget(notice))).colorScheme.error,
       );
       expect(warning(tester), isNull, reason: '"busy" is not a failed backup');
       // The section reads backup.json again after the tap; let that read end before the folder goes.
