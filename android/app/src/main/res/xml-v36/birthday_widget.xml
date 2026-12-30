@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The birthdays' widget (ISSUE-021): 4 x 2 cells to begin with, any size from 180 x 110 dp.
+     From Android 16 a phone may put widgets on the lock screen; the names of friends stay off it (not_keyguard).
+     The app draws it itself, at midnight too (BirthdayWidget.kt); once a day Android asks for a drawing as well, should
+     an alarm have been lost. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:description="@string/birthdays_description"
+    android:initialLayout="@layout/birthday_widget"
+    android:minWidth="250dp"
+    android:minHeight="110dp"
+    android:minResizeWidth="180dp"
+    android:minResizeHeight="110dp"
+    android:previewLayout="@layout/birthday_preview"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellWidth="4"
+    android:targetCellHeight="2"
+    android:updatePeriodMillis="86400000"
+    android:widgetCategory="home_screen|not_keyguard"
+    tools:targetApi="36"/>

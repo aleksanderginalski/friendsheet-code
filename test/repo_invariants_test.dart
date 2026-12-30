@@ -160,6 +160,96 @@ void main() {
     },
   );
 
+  // ISSUE-021: the launcher draws the birthdays' widget from Android resources, so its colours, its words and its
+  // privacy live outside Dart.
+  group('the birthdays\' widget', () {
+    const String res = 'android/app/src/main/res';
+    String hex(Color c) =>
+        '#${c.toARGB32().toRadixString(16).padLeft(8, '0').toUpperCase()}';
+    Map<String, String> colours(String dir) => {
+      for (final Match m in RegExp(
+        '<color name="([a-z0-9_]+)">(#[0-9A-Fa-f]{8})</color>',
+      ).allMatches(_read('$res/$dir/colors.xml')))
+        m.group(1)!: m.group(2)!.toUpperCase(),
+    };
+
+    test('takes the colours of the theme, light and dark', () {
+      for (final (String dir, FriendsheetPalette p) in [
+        ('values', FriendsheetPalette.light),
+        ('values-night', FriendsheetPalette.dark),
+      ]) {
+        final Map<String, String> found = colours(dir);
+        expect(found, {
+          for (final String name in found.keys)
+            if (name.startsWith('widget_disc_')) name: found[name],
+          'window_background': hex(p.background),
+          'widget_text': hex(p.text),
+          'widget_text_muted': hex(p.textMuted),
+          'widget_primary': hex(p.primary),
+          'widget_outline': hex(p.outline),
+          'widget_tile_border': hex(p.tileBorder),
+          'widget_tile_lip': hex(p.tileLip),
+        }, reason: dir);
+      }
+      expect([
+        for (final MapEntry<String, String> c in colours('values').entries)
+          if (c.key.startsWith('widget_disc_')) c.value,
+      ], FriendsheetPalette.discs.map(hex));
+      final String kotlin = _read(
+        'android/app/src/main/kotlin/com/friendsheet/journal/BirthdayWidget.kt',
+      );
+      expect(
+        [
+          for (final Match m in RegExp(
+            r'R\.drawable\.widget_disc_(\d)',
+          ).allMatches(kotlin))
+            int.parse(m.group(1)!),
+        ],
+        [for (int i = 0; i < FriendsheetPalette.discs.length; i++) i],
+      );
+    });
+
+    test('says nothing with an ordinary space after a one-letter word', () {
+      final String strings = _read(
+        '$res/values/strings.xml',
+      ).replaceAll(RegExp('<!--.*?-->', dotAll: true), '');
+      expect(
+        RegExp(
+          r'(^|[\s>;,.„(])[aiouwzAIOUWZ] ',
+          multiLine: true,
+        ).allMatches(strings).map((m) => m.group(0)),
+        isEmpty,
+      );
+    });
+
+    test('is closed to other apps and stays off the lock screen', () {
+      final String manifest = _read('android/app/src/main/AndroidManifest.xml');
+      for (final String part in ['.BirthdayWidget', '.WidgetTouch']) {
+        expect(
+          manifest,
+          matches(
+            RegExp(
+              'android:name="${RegExp.escape(part)}"\\s+android:exported="false"',
+            ),
+          ),
+          reason: part,
+        );
+      }
+      final String usual = _read('$res/xml/birthday_widget.xml');
+      final String android16 = _read('$res/xml-v36/birthday_widget.xml');
+      expect(usual, contains('android:widgetCategory="home_screen"'));
+      expect(
+        android16,
+        contains('android:widgetCategory="home_screen|not_keyguard"'),
+      );
+      // Two files of one widget: only the category (and the comment about it) may differ.
+      String same(String xml) => xml
+          .replaceAll(RegExp('<!--.*?-->', dotAll: true), '')
+          .replaceAll('|not_keyguard', '');
+      expect(same(android16), same(usual));
+    });
+  });
+
   test('no keystore inside the project tree', () {
     final List<String> keystores = Directory('.')
         .listSync(recursive: true, followLinks: false)

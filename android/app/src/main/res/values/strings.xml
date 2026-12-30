@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The birthdays' widget (ISSUE-021; vault 05_DESIGN/widget-urodzin.md): the launcher draws it, so its words cannot live
+     in Dart. &#160; keeps a short word with the next one. -->
+<resources>
+    <string name="birthdays_label">Urodziny</string>
+    <string name="birthdays_description">Kto ma dziś urodziny, kto w&#160;tym tygodniu, a&#160;kto miał je niedawno.</string>
+    <!-- "dziś, 30 grudnia" -->
+    <string name="birthday_when">%1$s, %2$s</string>
+    <string name="birthday_today">dziś</string>
+    <string name="birthday_tomorrow">jutro</string>
+    <string name="birthday_yesterday">wczoraj</string>
+    <string name="birthday_in_days">za&#160;%1$d&#160;dni</string>
+    <string name="birthday_days_ago">%1$d&#160;dni temu</string>
+    <string name="birthday_done">Złożone</string>
+    <string name="birthdays_done_count">Złożone:&#160;%1$d</string>
+    <string name="birthdays_undo">Cofnij</string>
+    <string name="birthdays_nobody">Nikt nie ma teraz urodzin. Następne:</string>
+    <string name="birthdays_all_done">Życzenia złożone. Następne urodziny:</string>
+    <string name="birthdays_none_known">Nie ma jeszcze dat urodzin. Dopiszesz je przy osobie.</string>
+    <string name="birthdays_open_app">Dotknij, a&#160;urodziny się tu pokażą.</string>
+    <!-- The picture in the phone's list of widgets: made-up people. -->
+    <string name="birthday_preview_name_1" translatable="false">Zmyślona Przykładowska</string>
+    <string name="birthday_preview_date_1" translatable="false">dziś, 30&#160;grudnia</string>
+    <string name="birthday_preview_name_2" translatable="false">Testowy Wymyślski</string>
+    <string name="birthday_preview_date_2" translatable="false">za&#160;3&#160;dni, 2&#160;stycznia</string>
+</resources>

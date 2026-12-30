@@ -37,6 +37,29 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- The birthdays on the home screen (ISSUE-021). The clock's changes may still come through the manifest:
+             https://developer.android.com/develop/background-work/background-tasks/broadcasts/broadcast-exceptions -->
+        <receiver
+            android:name=".BirthdayWidget"
+            android:exported="false"
+            android:label="@string/birthdays_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+                <action android:name="android.intent.action.TIME_SET"/>
+                <action android:name="android.intent.action.TIMEZONE_CHANGED"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/birthday_widget"/>
+        </receiver>
+        <!-- A touch on the widget; it has no window and leaves no trace in the recent apps. -->
+        <activity
+            android:name=".WidgetTouch"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay"/>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

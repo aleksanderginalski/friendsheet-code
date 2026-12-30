@@ -21,6 +21,7 @@ import 'data/pre_update_snapshot.dart';
 import 'import/copy_documents.dart';
 import 'photos/photo_store.dart';
 import 'photos/platform_photo_preparer.dart';
+import 'widget/birthday_widget.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -35,6 +36,16 @@ Future<void> main() async {
   // Nothing is being added at the start: photos prepared but never placed (an addition killed half-way) go now.
   await clearPhotoStaging(location);
   final AppData data = await openAppData(location, cache);
+  // The birthdays on the home screen (ISSUE-021), and the person touched there, if that started the app.
+  final BirthdayWidget birthdays = BirthdayWidget(
+    file: birthdayWidgetFile(location.databaseFile.parent),
+  );
+  int? touched;
+  try {
+    touched = await touchedPerson(birthdays.home, data.database);
+  } on Object {
+    // The app opens on its start.
+  }
   runApp(
     FriendsheetApp(
       database: data.database,
@@ -44,6 +55,8 @@ Future<void> main() async {
       backup: data.backup,
       restore: data.restore,
       reopen: () => openAppData(location, cache),
+      birthdays: birthdays,
+      touchedPerson: touched,
     ),
   );
 }

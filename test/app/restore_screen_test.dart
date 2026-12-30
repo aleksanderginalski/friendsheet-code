@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:friendsheet/app/data_state_screen.dart';
 import 'package:friendsheet/app/friendsheet_app.dart';
 import 'package:friendsheet/app/lip_button.dart';
+import 'package:friendsheet/app/person_screen.dart';
 import 'package:friendsheet/app/restore_notice.dart';
 import 'package:friendsheet/app/restore_screen.dart';
 import 'package:friendsheet/backup/backup_service.dart';
@@ -16,9 +17,12 @@ import 'package:friendsheet/backup/restore_service.dart';
 import 'package:friendsheet/data/data_location.dart';
 import 'package:friendsheet/data/data_state.dart';
 import 'package:friendsheet/data/database.dart';
+import 'package:friendsheet/persons/person_writer.dart';
+import 'package:friendsheet/widget/birthday_widget.dart';
 
 import '../support/backup_fakes.dart';
 import '../support/fake_documents.dart';
+import '../support/fake_home_widget.dart';
 import '../support/restore_fakes.dart';
 import '../support/screen_helpers.dart';
 
@@ -108,25 +112,27 @@ void main() {
   BackupService backupFor(FriendsheetDatabase db) =>
       backupServiceIn(tmp, db, drive, lock: lock);
 
-  Widget app({int schemaVersion = 1}) => FriendsheetApp(
-    database: live,
-    location: location,
-    documents: FakeCopyDocuments(),
-    cacheDirectory: () async => tmp,
-    backup: backupFor(live),
-    restore: restoreFor(live, schemaVersion: schemaVersion),
-    reopen: () async {
-      final FriendsheetDatabase db = FriendsheetDatabase(
-        NativeDatabase(location.databaseFile),
+  Widget app({int schemaVersion = 1, BirthdayWidget? birthdays}) =>
+      FriendsheetApp(
+        birthdays: birthdays,
+        database: live,
+        location: location,
+        documents: FakeCopyDocuments(),
+        cacheDirectory: () async => tmp,
+        backup: backupFor(live),
+        restore: restoreFor(live, schemaVersion: schemaVersion),
+        reopen: () async {
+          final FriendsheetDatabase db = FriendsheetDatabase(
+            NativeDatabase(location.databaseFile),
+          );
+          opened.add(db);
+          return AppData(
+            database: db,
+            backup: backupFor(db),
+            restore: restoreFor(db),
+          );
+        },
       );
-      opened.add(db);
-      return AppData(
-        database: db,
-        backup: backupFor(db),
-        restore: restoreFor(db),
-      );
-    },
-  );
 
   /// A backup of two days: 2026-12-14 has the whole made-up copy, 2026-12-15 lost 5 meetings.
   Future<TestBackup> twoDays(WidgetTester tester) async =>
@@ -632,6 +638,84 @@ void main() {
     gate.complete();
     await until(tester, () => find.text('W kopii').evaluate().isNotEmpty);
   });
+
+  // ISSUE-021 (vault 05_DESIGN/widget-urodzin.md): the home screen follows the restored journal, and a person touched
+  // there does not end a step.
+  testWidgets(
+    'the birthdays\' widget: the restored people, then their changes; a '
+    'touch during a step leaves it running',
+    (tester) async {
+      phone(tester);
+      await tester.runAsync(() => phoneWith(data_: false));
+      final FakeHomeWidget home = FakeHomeWidget();
+      final BirthdayWidget birthdays = BirthdayWidget(
+        file: birthdayWidgetFile(data),
+        home: home,
+      );
+      int birthdaysWritten() => birthdays.file.existsSync()
+          ? '"person"'.allMatches(birthdays.file.readAsStringSync()).length
+          : -1;
+      final TestBackup b = await twoDays(tester);
+      await tester.pumpWidget(app(birthdays: birthdays));
+      await until(tester, () => birthdaysWritten() == 0);
+      await toStep1(tester, b);
+      final Completer<void> gate = Completer<void>();
+      docs.readGates[docs.files.keys.first] = gate;
+      await reveal(tester, findButton('Otwórz kopię'));
+      await tester.tap(findButton('Otwórz kopię'));
+      await until(
+        tester,
+        () => find.text('Pobieram plik kopii…').evaluate().isNotEmpty,
+      );
+      final int someone = (await tester.runAsync(
+        () => addPerson(live, firstName: 'Lipomir', lastName: 'Zmyślony'),
+      ))!;
+      home.touch(someone);
+      await until(
+        tester,
+        () => find.byType(PersonScreen).evaluate().isNotEmpty,
+      );
+      await tester.pumpAndSettle();
+      gate.complete();
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(PersonScreen), findsNothing);
+      await until(
+        tester,
+        () => find.text('W\u00a0kopii').evaluate().isNotEmpty,
+      );
+      final Finder restoreIt = findButton('Odtwórz stan z', startsWith: true);
+      for (int i = 0; i < 40 && restoreIt.evaluate().isEmpty; i++) {
+        await tester.drag(find.byType(ListView), const Offset(0, -20000));
+        await settleIo(tester, rounds: 5);
+      }
+      await reveal(tester, restoreIt);
+      await tester.tap(restoreIt);
+      await settleIo(tester);
+      if (find.byType(AlertDialog).evaluate().isNotEmpty) {
+        await tester.tap(find.text('Zastąp dane'));
+      }
+      await until(
+        tester,
+        () => find.textContaining('Odtworzono kopię z').evaluate().isNotEmpty,
+      );
+      await until(tester, () => birthdaysWritten() > 0);
+      final int restored = birthdaysWritten();
+      // The new connection is the one listened to now.
+      await tester.runAsync(() async {
+        final FriendsheetDatabase db = opened.last;
+        final int id = await addPerson(
+          db,
+          firstName: 'Figlimir',
+          lastName: 'Zmyślony',
+        );
+        await setBirthday(db, id, 6, 15);
+      });
+      await until(tester, () => birthdaysWritten() > restored);
+      expect(birthdays.file.readAsStringSync(), contains('Figlimir Zmyślony'));
+    },
+  );
 
   testWidgets('one state in the backup: the row "Stan z dnia" opens nothing', (
     tester,

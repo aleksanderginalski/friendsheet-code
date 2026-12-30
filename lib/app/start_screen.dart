@@ -42,6 +42,7 @@ class StartScreen extends StatefulWidget {
     this.statsScreen,
     this.storyScreen,
     this.onShow,
+    this.changedOver,
     this.clock = DateTime.now,
   });
 
@@ -78,6 +79,9 @@ class StartScreen extends StatefulWidget {
   /// ⋮ → "Pokaż innym" (ISSUE-020); without it the menu has no such item.
   final Future<void> Function(BuildContext context)? onShow;
 
+  /// Rings when a screen opened over the start from outside it — a person from the widget (ISSUE-021) — closed.
+  final Listenable? changedOver;
+
   final DateTime Function() clock;
 
   @override
@@ -113,12 +117,14 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
           .tableUpdates(TableUpdateQuery.onAllTables([db.notes]))
           .listen((_) => _reload());
     }
+    widget.changedOver?.addListener(_reload);
     WidgetsBinding.instance.addObserver(this);
   }
 
   @override
   void dispose() {
     unawaited(_notesChanged?.cancel());
+    widget.changedOver?.removeListener(_reload);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }

@@ -84,4 +84,8 @@ dependencies {
     // flutter.minSdkVersion). Adds WAKE_LOCK, ACCESS_NETWORK_STATE, RECEIVE_BOOT_COMPLETED and FOREGROUND_SERVICE to the
     // merged manifest — never INTERNET (PROJECT_BRIEF §Security).
     implementation("androidx.work:work-runtime:2.11.2")
+    // The list in the birthdays' widget (ISSUE-021), one way on every Android version. No permission, no network.
+    implementation("androidx.core:core-remoteviews:1.1.0")
+    // `gradlew :app:testDebugUnitTest` — the widget's rules (src/test/).
+    testImplementation("junit:junit:4.13.2")
 }

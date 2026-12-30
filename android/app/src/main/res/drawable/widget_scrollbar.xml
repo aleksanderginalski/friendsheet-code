@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Always there while the list is longer than the widget: rows end evenly at its edge, and nothing else would tell. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/widget_outline"/>
+    <corners android:radius="2dp"/>
+</shape>

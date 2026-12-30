@@ -68,6 +68,8 @@ flutter test
 flutter run            # debug — tylko emulator
 ```
 
+Reguły widgetu urodzin są w Kotlinie i mają własne testy: `cd android`, potem `./gradlew :app:testDebugUnitTest`.
+
 ## Baza danych
 
 SQLite przez `drift`. Model, mapa pól pierwszej wersji i decyzje są w vaulcie:

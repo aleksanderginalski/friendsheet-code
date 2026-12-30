@@ -3,4 +3,22 @@
     <!-- Style D background, light; mirrors FriendsheetPalette.light.background in lib/app/theme.dart. The launch screen
          and the window behind the first Flutter frame take it, so the start shows no other colour (ISSUE-008). -->
     <color name="window_background">#FFFFFFFF</color>
+
+    <!-- The birthdays' widget (ISSUE-021): the launcher draws it, so it cannot ask the theme. Mirrors FriendsheetPalette
+         in lib/app/theme.dart; test/repo_invariants_test.dart keeps them equal. -->
+    <color name="widget_text">#FF2F3A33</color>
+    <color name="widget_text_muted">#FF5F6A64</color>
+    <color name="widget_primary">#FF19821C</color>
+    <color name="widget_outline">#FF868F89</color>
+    <color name="widget_tile_border">#FFE0E4E1</color>
+    <color name="widget_tile_lip">#FFCDD3CF</color>
+    <!-- FriendsheetPalette.discs, the same in both modes. -->
+    <color name="widget_disc_0">#FFB05E14</color>
+    <color name="widget_disc_1">#FF1A871D</color>
+    <color name="widget_disc_2">#FF7B45C2</color>
+    <color name="widget_disc_3">#FFC93A32</color>
+    <color name="widget_disc_4">#FF1A73B8</color>
+    <color name="widget_disc_5">#FFB85A0B</color>
+    <color name="widget_disc_6">#FF0F7C74</color>
+    <color name="widget_disc_7">#FFA23C8C</color>
 </resources>

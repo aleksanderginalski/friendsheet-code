@@ -1,6 +1,7 @@
 package com.friendsheet.journal
 
 import android.content.Intent
+import android.os.Bundle
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 
@@ -8,6 +9,15 @@ class MainActivity : FlutterActivity() {
     private var documents: CopyDocuments? = null
     private var backupDocuments: BackupDocuments? = null
     private var background: BackgroundChannel? = null
+    private var birthdays: WidgetChannel? = null
+
+    /** The app is opened anew, not brought back by Android with the intent it was once started with. */
+    private var fresh = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        fresh = savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0
+        super.onCreate(savedInstanceState)
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -24,6 +34,13 @@ class MainActivity : FlutterActivity() {
         PhotoPreparation(messenger)
         // The screen stays on while the journal is shown to others (ISSUE-020).
         ScreenOn(this, messenger)
+        // The birthdays on the home screen, and the person touched there (ISSUE-021).
+        birthdays = WidgetChannel(applicationContext, messenger).also { if (fresh) it.touched(intent) }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        birthdays?.touched(intent)
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {

@@ -14,6 +14,7 @@ import '../import/copy_documents.dart';
 import '../photos/photo_preparer.dart';
 import '../photos/photo_store.dart';
 import '../photos/platform_photo_preparer.dart';
+import '../widget/birthday_widget.dart';
 import 'activities_screen.dart';
 import 'data_state_screen.dart';
 import 'group_screen.dart';
@@ -69,6 +70,8 @@ class FriendsheetApp extends StatefulWidget {
     this.photoPicker = const SystemPhotoPicker(),
     this.photoPreparer = const PlatformPhotoPreparer(),
     this.openForShowing = openShowDatabase,
+    this.birthdays,
+    this.touchedPerson,
   });
 
   final FriendsheetDatabase database;
@@ -93,6 +96,12 @@ class FriendsheetApp extends StatefulWidget {
   /// The journal of the showing mode (ISSUE-020), from the database's file; tests open it without a background isolate.
   final FriendsheetDatabase Function(File file) openForShowing;
 
+  /// The birthdays on the phone's home screen (ISSUE-021); without it (tests of other parts) nothing is written.
+  final BirthdayWidget? birthdays;
+
+  /// The person touched on the widget that started the app: their screen opens over the start.
+  final int? touchedPerson;
+
   @override
   State<FriendsheetApp> createState() => _FriendsheetAppState();
 }
@@ -102,6 +111,7 @@ class _FriendsheetAppState extends State<FriendsheetApp> {
   late BackupService _backup = widget.backup;
   late RestoreService? _restore = widget.restore;
   late StreamSubscription<Set<TableUpdate>> _changes;
+  StreamSubscription<Set<TableUpdate>>? _birthdays;
 
   /// A new generation rebuilds every screen on the new data; nothing keeps the closed database.
   int _generation = 0;
@@ -113,6 +123,12 @@ class _FriendsheetAppState extends State<FriendsheetApp> {
   bool _switching = false;
   FullScreenObserver _observer = FullScreenObserver();
 
+  /// The person's screen last opened from the widget.
+  ({int person, Route<Object?> route})? _touched;
+
+  /// Rings when that screen closed: the start under it reads the journal again.
+  final ValueNotifier<int> _changedOver = ValueNotifier<int>(0);
+
   /// What the screens read: in the showing mode the connection without the private words.
   FriendsheetDatabase get _journal => _showing ?? _database;
 
@@ -120,12 +136,17 @@ class _FriendsheetAppState extends State<FriendsheetApp> {
   void initState() {
     super.initState();
     _changes = _backup.watchChanges();
+    _birthdays = widget.birthdays?.follow(_database);
+    widget.birthdays?.home.onPerson(() => unawaited(_openTouched()));
   }
 
   @override
   void dispose() {
+    widget.birthdays?.home.onPerson(null);
+    unawaited(_birthdays?.cancel());
     unawaited(_changes.cancel());
     unawaited(_showing?.close());
+    _changedOver.dispose();
     super.dispose();
   }
 
@@ -190,14 +211,67 @@ class _FriendsheetAppState extends State<FriendsheetApp> {
     final AppData data = await widget.reopen!();
     if (!mounted) return;
     unawaited(_changes.cancel());
+    unawaited(_birthdays?.cancel());
     setState(() {
       _database = data.database;
       _backup = data.backup;
       _restore = data.restore;
       _changes = _backup.watchChanges();
+      _birthdays = widget.birthdays?.follow(_database);
       _generation++;
       _notice = notice;
     });
+  }
+
+  /// A person touched on the widget while the app runs (widget-urodzin.md → Navigation). As from the start: the screens
+  /// open now close, and the person stands over the start — but never at the cost of something half-done: over an open
+  /// sheet or a form that would ask before closing, the person opens on top. In the showing mode — in the mode.
+  Future<void> _openTouched() async {
+    final int? person;
+    try {
+      person = await touchedPerson(widget.birthdays!.home, _journal);
+    } on Object {
+      // No journal to read just now — a restore is replacing it.
+      return;
+    }
+    final NavigatorState? navigator = _observer.navigator;
+    if (person == null || navigator == null || !mounted) return;
+    final ({int person, Route<Object?> route})? before = _touched;
+    if (before != null && before.person == person && before.route.isCurrent) {
+      return;
+    }
+    navigator.popUntil(
+      (route) =>
+          route.isFirst ||
+          route is PopupRoute<Object?> ||
+          route.popDisposition == RoutePopDisposition.doNotPop,
+    );
+    unawaited(navigator.push(_touchedRoute(person)));
+  }
+
+  /// The person's screen from the widget; when it closes, the start reads again, and a person deleted there can be
+  /// brought back.
+  Route<Object?> _touchedRoute(int person) {
+    final Route<Object?> route = MaterialPageRoute<Object?>(
+      builder: (_) => _personScreen(person),
+    );
+    _touched = (person: person, route: route);
+    unawaited(
+      route.popped.then((result) {
+        final NavigatorState? navigator = _observer.navigator;
+        if (!mounted || navigator == null) return;
+        _changedOver.value++;
+        if (result is PersonDeleted) {
+          showPersonUndoBar(
+            ScaffoldMessenger.of(navigator.context),
+            _database,
+            result,
+            onRestored: () => _changedOver.value++,
+          );
+        }
+      }),
+    );
+    return route;
   }
 
   // The screens that lead to each other — a meeting to its people, a person to their meetings, pair and twins
@@ -291,6 +365,7 @@ class _FriendsheetAppState extends State<FriendsheetApp> {
             personsScreen: (_) => _personsScreen(),
             storyScreen: (_) => _storyScreen(),
             dataStateScreen: (_) => dataState(),
+            changedOver: _changedOver,
           )
         : StartScreen(
             database: _database,
@@ -304,6 +379,7 @@ class _FriendsheetAppState extends State<FriendsheetApp> {
                 StatsScreen(database: _database, personScreen: _personScreen),
             storyScreen: (_) => _storyScreen(),
             onShow: _show,
+            changedOver: _changedOver,
             dataStateScreen: (_) => dataState(),
             restoreScreen: restore == null || widget.reopen == null
                 ? null
@@ -346,6 +422,8 @@ class _FriendsheetAppState extends State<FriendsheetApp> {
           MaterialPageRoute<void>(
             builder: (_) => _storyScreen(story.people, story),
           ),
+        if (_generation == 0)
+          if (widget.touchedPerson case final int person) _touchedRoute(person),
       ],
     );
   }

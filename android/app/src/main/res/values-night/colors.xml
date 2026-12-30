@@ -3,4 +3,13 @@
     <!-- Style D background, dark; mirrors FriendsheetPalette.dark.background in lib/app/theme.dart. A dark start does
          not flash white or black before the first Flutter frame (ISSUE-008, ISSUE-002). -->
     <color name="window_background">#FF131C1A</color>
+
+    <!-- The birthdays' widget (ISSUE-021): the launcher draws it, so it cannot ask the theme. Mirrors FriendsheetPalette
+         in lib/app/theme.dart; test/repo_invariants_test.dart keeps them equal. -->
+    <color name="widget_text">#FFECF3EF</color>
+    <color name="widget_text_muted">#FFA9B9B2</color>
+    <color name="widget_primary">#FF58C452</color>
+    <color name="widget_outline">#FF71837B</color>
+    <color name="widget_tile_border">#FF33443F</color>
+    <color name="widget_tile_lip">#FF26332F</color>
 </resources>
