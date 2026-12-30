@@ -28,6 +28,7 @@ import 'restore_notice.dart';
 import 'restore_screen.dart';
 import 'start_screen.dart';
 import 'stats_screen.dart';
+import 'story_screen.dart';
 import 'theme.dart';
 
 /// Everything that holds the open database — built at the start and again after a restore (`main.dart`).
@@ -160,6 +161,7 @@ class _FriendsheetAppState extends State<FriendsheetApp> {
     personScreen: _personScreen,
     twinsScreen: (_) => _personsScreen(twinsOnly: true),
     groupScreen: _groupScreen,
+    storyScreen: _storyScreen,
     photos: _photos,
     meetingScreen: _meetingScreen,
   );
@@ -175,6 +177,15 @@ class _FriendsheetAppState extends State<FriendsheetApp> {
     database: _database,
     groupId: id,
     personScreen: _personScreen,
+    storyScreen: _storyScreen,
+  );
+
+  /// The shared story (ISSUE-019); without [people] it asks first whose.
+  Widget _storyScreen([List<int> people = const []]) => StoryScreen(
+    database: _database,
+    people: people,
+    meetingScreen: _meetingScreen,
+    mediaDir: widget.location.mediaDir,
   );
 
   Widget _groupsScreen() =>
@@ -201,6 +212,7 @@ class _FriendsheetAppState extends State<FriendsheetApp> {
       activitiesScreen: (_) => ActivitiesScreen(database: _database),
       statsScreen: (_) =>
           StatsScreen(database: _database, personScreen: _personScreen),
+      storyScreen: (_) => _storyScreen(),
       dataStateScreen: (_) => dataState(),
       restoreScreen: restore == null || widget.reopen == null
           ? null

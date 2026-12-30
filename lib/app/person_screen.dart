@@ -21,6 +21,7 @@ import 'person_photos.dart';
 import 'person_sheets.dart';
 import 'photo_section.dart';
 import 'polish.dart';
+import 'story_link.dart';
 import 'switch_reminder.dart';
 import 'theme.dart';
 import 'topic_question.dart' show discussedMessage, reopenedMessage;
@@ -71,6 +72,7 @@ class PersonScreen extends StatefulWidget {
     this.personScreen,
     this.twinsScreen,
     this.groupScreen,
+    this.storyScreen,
     this.photos,
     this.meetingScreen,
     this.clock = DateTime.now,
@@ -96,6 +98,9 @@ class PersonScreen extends StatefulWidget {
 
   /// A group's screen (#R8); it may hand back [GroupDeleted].
   final Widget Function(int groupId)? groupScreen;
+
+  /// The shared story of the people given (#R4a, #R7; ISSUE-019).
+  final Widget Function(List<int> people)? storyScreen;
 
   final DateTime Function() clock;
 
@@ -455,6 +460,11 @@ class _PersonScreenState extends State<PersonScreen> {
                       ),
                   ],
           ),
+          // #R4a (ISSUE-019)
+          if (widget.storyScreen case final story? when meetings > 0)
+            StoryLink(
+              onTap: _busy ? null : () => unawaited(_push(story([d.id]))),
+            ),
           // #R20 (ISSUE-017, D2 = Z-b): under "Spotkania razem", over the birthday — the person's photos and the photos
           // of their meetings.
           if (widget.photos case final PhotoServices photos)
@@ -582,6 +592,12 @@ class _PersonScreenState extends State<PersonScreen> {
                 ),
               ],
             ),
+            if (widget.storyScreen case final story?)
+              _action(
+                icon: Icons.auto_stories_rounded,
+                label: StoryLink.title,
+                onPressed: () => unawaited(_push(story([d.id, partner.id]))),
+              ),
             _action(
               icon: Icons.link_off_rounded,
               label: 'Rozłącz parę',

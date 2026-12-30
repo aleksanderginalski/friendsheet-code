@@ -312,16 +312,24 @@ class IconDisc extends StatelessWidget {
 /// Two or three discs overlapping — a pair or the start of a group. [ring] is the colour around each next disc, the
 /// face the discs stand on.
 class OverlappingDiscs extends StatelessWidget {
-  const OverlappingDiscs({super.key, required this.discs, required this.ring});
+  const OverlappingDiscs({
+    super.key,
+    required this.discs,
+    required this.ring,
+    this.size = 28,
+  });
 
   final List<Widget> discs;
   final Color ring;
+
+  /// The size of each of [discs].
+  final double size;
 
   @override
   Widget build(BuildContext context) {
     // Each next disc in a 2 dp ring of the face's colour, drawn over its own edge: the ring cuts it off the one under
     // it, and the pair stands as high as a single disc (ui review 2026-12-16).
-    const double size = 28, step = 18;
+    final double step = size * 18 / 28;
     return SizedBox(
       width: size + step * (discs.length - 1),
       height: size,

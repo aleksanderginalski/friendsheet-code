@@ -14,6 +14,7 @@ import 'lip_button.dart';
 import 'meeting_list_view.dart';
 import 'meeting_screen.dart';
 import 'polish.dart';
+import 'story_link.dart';
 import 'switch_reminder.dart';
 import 'topic_question.dart';
 import 'undo_bar.dart';
@@ -38,11 +39,15 @@ class StartScreen extends StatefulWidget {
     this.personsScreen,
     this.activitiesScreen,
     this.statsScreen,
+    this.storyScreen,
     this.clock = DateTime.now,
   });
 
   /// Builds the statistics (ISSUE-016, D1 = E-a — "Statystyki" in the bar, left of "Osoby"); without it no button.
   final WidgetBuilder? statsScreen;
+
+  /// The shared story, asking first whose (⋮, ISSUE-019).
+  final WidgetBuilder? storyScreen;
 
   /// Builds the tree of activities (ISSUE-014, D6 = W-a — the first item of ⋮); without it the menu has no such item.
   final WidgetBuilder? activitiesScreen;
@@ -211,11 +216,18 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
           PopupMenuButton<_Menu>(
             tooltip: 'Więcej',
             onSelected: (item) => _open(switch (item) {
+              _Menu.story => widget.storyScreen!,
               _Menu.activities => widget.activitiesScreen!,
               _Menu.dataState => widget.dataStateScreen,
               _Menu.restore => restore!,
             }),
             itemBuilder: (context) => [
+              // ISSUE-019: the story of anyone, a pair or a group — until ISSUE-025 brings the tabs at the bottom.
+              if (widget.storyScreen != null)
+                const PopupMenuItem(
+                  value: _Menu.story,
+                  child: Text(StoryLink.title),
+                ),
               // ISSUE-014, D6 = W-a: tidying the tree is rare, so it waits in ⋮, above the technical items
               // (ekran-startowy.md → Navigation).
               if (widget.activitiesScreen != null)
@@ -348,7 +360,7 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
   }
 }
 
-enum _Menu { activities, dataState, restore }
+enum _Menu { story, activities, dataState, restore }
 
 /// #S1's text buttons, right-aligned in the space left of ⋮: with their icons while all of them fit, without when not
 /// — the words stay always (ekran-startowy.md S1, the rule of "Dodaj" in lista-osob.md); if even the words do not fit,

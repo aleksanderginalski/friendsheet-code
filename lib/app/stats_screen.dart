@@ -408,9 +408,11 @@ class StatsMessage extends StatelessWidget {
   }
 }
 
-/// The first reading: the indicator and "Liczę statystyki…" (style.md → działanie w toku).
+/// The first reading: the indicator and what is being read (style.md → działanie w toku).
 class StatsCounting extends StatelessWidget {
-  const StatsCounting({super.key});
+  const StatsCounting({super.key, this.text = 'Liczę statystyki…'});
+
+  final String text;
 
   @override
   Widget build(BuildContext context) {
@@ -427,7 +429,7 @@ class StatsCounting extends StatelessWidget {
           const SizedBox(width: 12),
           Expanded(
             child: Text(
-              'Liczę statystyki…',
+              text,
               style: theme.textTheme.bodyLarge?.copyWith(color: p.textMuted),
             ),
           ),

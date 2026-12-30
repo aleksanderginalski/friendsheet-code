@@ -14,6 +14,7 @@ import 'person_row.dart';
 import 'person_screen.dart';
 import 'person_sheets.dart';
 import 'polish.dart';
+import 'story_link.dart';
 import 'switch_reminder.dart';
 import 'theme.dart';
 import 'undo_bar.dart';
@@ -76,6 +77,7 @@ class GroupScreen extends StatefulWidget {
     required this.database,
     required this.groupId,
     this.personScreen,
+    this.storyScreen,
     this.clock = DateTime.now,
   });
 
@@ -84,6 +86,9 @@ class GroupScreen extends StatefulWidget {
 
   /// A person's screen (#G5).
   final Widget Function(int personId)? personScreen;
+
+  /// The shared story of the group's people (#G3a, ISSUE-019).
+  final Widget Function(List<int> people)? storyScreen;
 
   final DateTime Function() clock;
 
@@ -294,6 +299,11 @@ class _GroupScreenState extends State<GroupScreen> {
         padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
         child: SwitchReminder(),
       ),
+      // #G3a (ISSUE-019)
+      if (widget.storyScreen case final story? when d.members.isNotEmpty)
+        StoryLink(
+          onTap: _busy ? null : () => unawaited(_push(story(d.memberIds))),
+        ),
       // #G4: the action in the section's row (G-b); at 200 % it goes under the title.
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 4, 0),

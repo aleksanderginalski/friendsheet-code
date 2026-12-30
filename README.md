@@ -242,9 +242,9 @@ Aplikacja przenosi dane z kopii konta Firebase pierwszej wersji (`lib/import/`).
   i jest stamtąd usuwany, także na początku następnego importu, gdyby poprzedni przerwało zabicie aplikacji. Limit wynosi 50 MB.
   Po imporcie ekran pokazuje 17 liczb kontrolnych „w pliku” obok „w aplikacji”, nazwę pliku i czas wczytywania. Przy odmowie pokazuje
   listę problemów. Pliku kopii aplikacja nie zmienia.
-- **Wymyślona kopia do wczytania na emulatorze:** `dart run tool/write_fake_copy.dart <plik> [--full | --broken]`. Mała kopia
-  pochodzi z testów. `--full` ma liczby i rozmiar prawdziwej (1029 spotkań, ok. 1,3 MB), a `--broken` zawiera nieznane pole, więc
-  import ją odrzuca. Plik zapisuj poza repozytorium i wgraj go do folderu Pobrane emulatora: `adb push <plik> /sdcard/Download/`.
+- **Wymyślona kopia do wczytania na emulatorze:** `dart run tool/write_fake_copy.dart <plik> [--full | --broken | --review]`. Mała
+  kopia pochodzi z testów. `--full` ma liczby i rozmiar prawdziwej (1029 spotkań, ok. 1,3 MB), `--broken` zawiera nieznane pole, więc
+  import ją odrzuca, a `--review` to dziennik z ośmiu lat do oglądania ekranów (`--today=RRRR-MM-DD` ustawia urodziny wokół tego dnia). Plik zapisuj poza repozytorium i wgraj go do folderu Pobrane emulatora: `adb push <plik> /sdcard/Download/`.
 - **Sprawdzenie na prawdziwej kopii — tylko na tym komputerze:**
 
   ```sh

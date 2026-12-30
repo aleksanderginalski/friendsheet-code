@@ -5,6 +5,7 @@
 //   dart run tool/write_fake_copy.dart <out.json> --full   a copy of the real one's size (vault kickoff/RECON.md)
 //   dart run tool/write_fake_copy.dart <out.json> --broken the small copy with one unknown field — the import refuses it
 //   dart run tool/write_fake_copy.dart <out.json> --showcase  a small diary for the README screenshots (ISSUE-034)
+//   dart run tool/write_fake_copy.dart <out.json> --review [--today=2026-12-30]  years of a journal (review_copy.dart)
 //
 // Never a piece of real data: people only from the stems "Wymyśl-", "Testow-", "Zmyśl-" and "Przykład-"
 // (friendsheet-agents personal-data.md). The file goes outside every repo (the .gitignore does not cover *.json).
@@ -12,12 +13,13 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../test/support/fake_copy.dart';
+import 'review_copy.dart';
 
 Future<void> main(List<String> args) async {
   final List<String> paths = args.where((a) => !a.startsWith('--')).toList();
   if (paths.length != 1) {
     stderr.writeln(
-      'usage: dart run tool/write_fake_copy.dart <out.json> [--full | --broken | --showcase]',
+      'usage: dart run tool/write_fake_copy.dart <out.json> [--full | --broken | --showcase | --review [--today=YYYY-MM-DD]]',
     );
     exitCode = 64;
     return;
@@ -27,6 +29,12 @@ Future<void> main(List<String> args) async {
     copy = fullSizeFakeCopy();
   } else if (args.contains('--showcase')) {
     copy = showcaseFakeCopy();
+  } else if (args.contains('--review')) {
+    final String? day = args
+        .where((a) => a.startsWith('--today='))
+        .firstOrNull
+        ?.substring('--today='.length);
+    copy = reviewFakeCopy(today: day == null ? null : DateTime.parse(day));
   } else if (args.contains('--broken')) {
     copy = fakeCopy();
     data(copy, 'meetings', meetingId(1))['testowePole'] = 'x';

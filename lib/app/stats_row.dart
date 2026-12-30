@@ -348,7 +348,8 @@ class YearBar extends StatefulWidget {
     super.key,
     required this.years,
     required this.year,
-    required this.people,
+    this.people = 0,
+    this.caption,
     required this.onYear,
     required this.onChoose,
   });
@@ -358,6 +359,9 @@ class YearBar extends StatefulWidget {
 
   /// People at a meeting in [year] (ST-a).
   final int people;
+
+  /// Said under the year instead of its meetings and [people] — the shared story counts only its own meetings (ISSUE-019).
+  final String? caption;
   final ValueChanged<int> onYear;
   final VoidCallback onChoose;
 
@@ -414,8 +418,9 @@ class _YearBarState extends State<YearBar> {
     final int? newer = i > 0 ? years[i - 1].year : null;
     final int meetings = i >= 0 ? years[i].meetings : 0;
     final String sum =
+        widget.caption ??
         '${groupedNumber(meetings)}\u00a0${plural(meetings, 'spotkanie', 'spotkania', 'spotkań')} · '
-        '${groupedNumber(people)}\u00a0${plural(people, 'osoba', 'osoby', 'osób')}';
+            '${groupedNumber(people)}\u00a0${plural(people, 'osoba', 'osoby', 'osób')}';
     Widget arrow(IconData icon, int? to, String speech) => Semantics(
       button: true,
       enabled: to != null,
@@ -550,9 +555,17 @@ class _YearSheetState extends State<_YearSheet> {
 
 /// A sheet of rows to pick one from (#ST3, #ST7): the title with ✕, the rows scrolling under it.
 class PickerSheet extends StatelessWidget {
-  const PickerSheet({super.key, required this.title, required this.children});
+  const PickerSheet({
+    super.key,
+    required this.title,
+    this.about,
+    required this.children,
+  });
 
   final String title;
+
+  /// What the rows' numbers are of, under the title; the sheet covers the year on the screen.
+  final String? about;
   final List<Widget> children;
 
   @override
@@ -584,6 +597,17 @@ class PickerSheet extends StatelessWidget {
               ],
             ),
           ),
+          if (about case final String about)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Text(
+                about,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: FriendsheetPalette.of(context).textMuted,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
           Flexible(
             child: SingleChildScrollView(
               padding: EdgeInsets.only(
