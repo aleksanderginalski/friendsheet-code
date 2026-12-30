@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../data/database.dart';
 import '../meetings/meeting_rules.dart';
@@ -16,12 +17,23 @@ import 'choice_tile.dart';
 import 'lip_button.dart';
 import 'meeting_screen.dart';
 import 'polish.dart';
+import 'show_mode.dart';
 import 'stats_row.dart';
 import 'stats_screen.dart' show StatsCounting, StatsMessage;
 import 'story_entry.dart';
+import 'story_link.dart';
 import 'story_people_sheet.dart';
 import 'theme.dart';
 import 'undo_bar.dart';
+
+/// What a story shows — handed over when the showing mode starts from it (ISSUE-020), so the people looking on see what
+/// the author had in front of them. [atLeast] null — everyone, [year] null — the opening one.
+typedef StoryView = ({
+  List<int> people,
+  int? atLeast,
+  int? year,
+  bool allYears,
+});
 
 /// The shared story (ISSUE-019; vault 05_DESIGN/wspolna-historia.md — the element numbers in comments are its #): what
 /// the author did with a person, a pair or a group, year by year — the meetings with their notes and photos, the
@@ -33,10 +45,18 @@ class StoryScreen extends StatefulWidget {
     required this.people,
     required this.meetingScreen,
     this.mediaDir,
+    this.view,
+    this.onShow,
     this.clock = DateTime.now,
   });
 
   final FriendsheetDatabase database;
+
+  /// The N and the year to open with; null — the defaults.
+  final StoryView? view;
+
+  /// "Pokaż innym" (#W1a, ISSUE-020) with what stands here; without it — in the showing mode itself — no such button.
+  final Future<void> Function(BuildContext context, StoryView view)? onShow;
 
   /// Whose story; empty — the sheet #W10 opens first, and closing it goes back.
   final List<int> people;
@@ -54,9 +74,9 @@ class _StoryScreenState extends State<StoryScreen> {
   late List<int> _chosen = [...widget.people];
 
   /// "At least N of M"; null — everyone (the default of PROJECT_BRIEF §3c).
-  int? _atLeast;
-  int? _year;
-  bool _allYears = false;
+  late int? _atLeast = widget.view?.atLeast;
+  late int? _year = widget.view?.year;
+  late bool _allYears = widget.view?.allYears ?? false;
   bool _topicsOpen = false;
 
   /// Folded entries opened to their days and entries with all their notes, by the newest meeting.
@@ -217,28 +237,21 @@ class _StoryScreenState extends State<StoryScreen> {
       final _Shown? shown = data == null || _chosen.isEmpty
           ? null
           : _work(data);
+      final bool wide = hasTwoColumns(context);
+      final AppBar bar = _bar(context, data, shown, wide: wide);
+      final Widget? years = shown == null || _allYears || shown.all.isEmpty
+          ? null
+          : _years(context, shown);
+      if (wide && data != null && shown != null) {
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: statusBarFor(Theme.of(context).brightness),
+          child: Scaffold(
+            body: SafeArea(child: _columns(context, data, shown, bar, years)),
+          ),
+        );
+      }
       return Scaffold(
-        // #W1
-        appBar: AppBar(
-          title: const BarTitle('Wspólna historia'),
-          actions: [
-            if (data != null && shown != null)
-              // With large text the word would leave the title a third of the bar (BarTitle makes it smaller).
-              if (MediaQuery.textScalerOf(context).scale(10) > 13)
-                IconButton(
-                  onPressed: () => unawaited(_changePeople(data)),
-                  icon: const Icon(Icons.edit_rounded),
-                  color: Theme.of(context).colorScheme.primary,
-                  tooltip: 'Zmień osoby',
-                )
-              else
-                TextButton.icon(
-                  onPressed: () => unawaited(_changePeople(data)),
-                  icon: const Icon(Icons.edit_rounded, size: 20),
-                  label: const Text('Zmień', semanticsLabel: 'Zmień osoby'),
-                ),
-          ],
-        ),
+        appBar: bar,
         body: SafeArea(
           top: false,
           child: snapshot.hasError && data == null
@@ -250,29 +263,145 @@ class _StoryScreenState extends State<StoryScreen> {
               ? const StatsCounting(text: 'Czytam historię…')
               : shown == null
               ? const SizedBox.shrink()
-              : _body(context, data, shown),
+              : CustomScrollView(
+                  controller: _scroll,
+                  slivers: [
+                    SliverToBoxAdapter(child: _header(context, data, shown)),
+                    ..._entries(context, data, shown),
+                  ],
+                ),
         ),
         // #W8 — the bar of the statistics, under the thumb.
-        bottomNavigationBar: shown == null || _allYears || shown.all.isEmpty
-            ? null
-            : YearDock(
-                child: YearBar(
-                  years: shown.years,
-                  year: shown.year,
-                  caption: meetingsText(shown.inView.length),
-                  onYear: _setYear,
-                  onChoose: () async {
-                    final int? year = await showYearSheet(
-                      context,
-                      years: shown.years,
-                      chosen: shown.year,
-                    );
-                    if (year != null && mounted) _setYear(year);
-                  },
-                ),
-              ),
+        bottomNavigationBar: years,
       );
     },
+  );
+
+  /// #W1: the title, "Pokaż innym" and "Zmień". With large text, or in the narrow column of a wide screen, the word
+  /// would leave the title a third of the bar (BarTitle makes it smaller), so only its icon stays. In the showing mode
+  /// "Kto?" in its place: a pencil means correcting, and nothing is corrected there (ui review of ISSUE-020).
+  AppBar _bar(
+    BuildContext context,
+    StoryData? data,
+    _Shown? shown, {
+    required bool wide,
+  }) {
+    final Color accent = Theme.of(context).colorScheme.primary;
+    final Future<void> Function(BuildContext, StoryView)? onShow =
+        widget.onShow;
+    final bool showing = Showing.of(context);
+    final bool large = MediaQuery.textScalerOf(context).scale(10) > 13;
+    final IconData icon = showing ? Icons.group_rounded : Icons.edit_rounded;
+    final String about = showing ? 'Wybierz inne osoby' : 'Zmień osoby';
+    return AppBar(
+      title: const BarTitle(StoryLink.title),
+      actions: data == null || shown == null
+          ? null
+          : [
+              // #W1a
+              if (onShow != null)
+                IconButton(
+                  onPressed: () => unawaited(
+                    onShow(context, (
+                      people: [..._chosen],
+                      atLeast: _atLeast,
+                      year: _year,
+                      allYears: _allYears,
+                    )),
+                  ),
+                  icon: const Icon(Icons.co_present_rounded),
+                  color: accent,
+                  tooltip: 'Pokaż innym',
+                ),
+              if (large || wide && !showing)
+                IconButton(
+                  onPressed: () => unawaited(_changePeople(data)),
+                  icon: Icon(icon),
+                  color: accent,
+                  tooltip: about,
+                )
+              else
+                TextButton.icon(
+                  onPressed: () => unawaited(_changePeople(data)),
+                  // Short enough for the narrow column, but not with its icon.
+                  icon: wide ? null : Icon(icon, size: 20),
+                  label: Text(
+                    showing ? 'Kto?' : 'Zmień',
+                    semanticsLabel: about,
+                  ),
+                ),
+            ],
+    );
+  }
+
+  /// #W8
+  Widget _years(BuildContext context, _Shown shown) => YearDock(
+    child: YearBar(
+      years: shown.years,
+      year: shown.year,
+      caption: meetingsText(shown.inView.length),
+      onYear: _setYear,
+      onChoose: () async {
+        final int? year = await showYearSheet(
+          context,
+          years: shown.years,
+          chosen: shown.year,
+        );
+        if (year != null && mounted) _setYear(year);
+      },
+    ),
+  );
+
+  /// The wide layout (pokazywanie.md → Wide layout): a phone held sideways has width to spare and no height, so
+  /// everything about the choice stands at the left and the entries get the whole height.
+  Widget _columns(
+    BuildContext context,
+    StoryData data,
+    _Shown shown,
+    AppBar bar,
+    Widget? years,
+  ) => Row(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      SizedBox(
+        width: (MediaQuery.sizeOf(context).width * 0.36).clamp(300, 560),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // The safe area stands around both columns already.
+            MediaQuery.removePadding(
+              context: context,
+              removeTop: true,
+              removeLeft: true,
+              removeRight: true,
+              child: bar,
+            ),
+            Expanded(
+              child: SingleChildScrollView(
+                primary: false,
+                child: _header(context, data, shown),
+              ),
+            ),
+            if (years != null)
+              MediaQuery.removePadding(
+                context: context,
+                removeBottom: true,
+                child: years,
+              ),
+          ],
+        ),
+      ),
+      const VerticalDivider(width: 1),
+      Expanded(
+        child: CustomScrollView(
+          controller: _scroll,
+          slivers: [
+            const SliverPadding(padding: EdgeInsets.only(top: 8)),
+            ..._entries(context, data, shown),
+          ],
+        ),
+      ),
+    ],
   );
 
   /// Everything the screen shows for the choice of the moment.
@@ -327,7 +456,8 @@ class _StoryScreenState extends State<StoryScreen> {
     people,
   ).where((c) => c.meetings > 0).firstOrNull;
 
-  Widget _body(BuildContext context, StoryData data, _Shown s) {
+  /// #W7: the entries, or why there are none.
+  List<Widget> _entries(BuildContext context, StoryData data, _Shown s) {
     final List<StoryEntry> entries = foldStory(s.inView);
     final Map<int, int> perYear = storyYears(s.inView);
     // #W7b: years as headers when all of them are shown.
@@ -338,36 +468,32 @@ class _StoryScreenState extends State<StoryScreen> {
       items.add(e);
     }
     final String today = _today;
-    return CustomScrollView(
-      controller: _scroll,
-      slivers: [
-        SliverToBoxAdapter(child: _header(context, data, s)),
-        if (s.inView.isEmpty)
-          SliverToBoxAdapter(child: _nothing(context, s))
-        else
-          SliverList.builder(
-            itemCount: items.length,
-            itemBuilder: (context, i) => switch (items[i]) {
-              final StoryEntry e => StoryEntryTile(
-                data: data,
-                entry: e,
-                chosen: _chosen,
-                today: today,
-                unfolded: _unfolded.contains(e.newest.id),
-                allNotes: _allNotes.contains(e.newest.id),
-                onUnfold: () => _toggle(_unfolded, e.newest.id),
-                onAllNotes: () => _toggle(_allNotes, e.newest.id),
-                openMeeting: (id) => unawaited(_open(id)),
-                mediaDir: widget.mediaDir,
-                meetingScreen: widget.meetingScreen,
-                onPhotosClosed: _reload,
-              ),
-              final Object y => _yearHeader(context, y as int, perYear[y]!),
-            },
-          ),
-        const SliverPadding(padding: EdgeInsets.only(bottom: 16)),
-      ],
-    );
+    return [
+      if (s.inView.isEmpty)
+        SliverToBoxAdapter(child: _nothing(context, s))
+      else
+        SliverList.builder(
+          itemCount: items.length,
+          itemBuilder: (context, i) => switch (items[i]) {
+            final StoryEntry e => StoryEntryTile(
+              data: data,
+              entry: e,
+              chosen: _chosen,
+              today: today,
+              unfolded: _unfolded.contains(e.newest.id),
+              allNotes: _allNotes.contains(e.newest.id),
+              onUnfold: () => _toggle(_unfolded, e.newest.id),
+              onAllNotes: () => _toggle(_allNotes, e.newest.id),
+              openMeeting: (id) => unawaited(_open(id)),
+              mediaDir: widget.mediaDir,
+              meetingScreen: widget.meetingScreen,
+              onPhotosClosed: _reload,
+            ),
+            final Object y => _yearHeader(context, y as int, perYear[y]!),
+          },
+        ),
+      const SliverPadding(padding: EdgeInsets.only(bottom: 16)),
+    ];
   }
 
   void _toggle(Set<int> set, int id) => setState(() {

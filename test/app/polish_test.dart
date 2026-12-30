@@ -30,13 +30,13 @@ void main() {
     test('days up to 30', () {
       expect(distanceInTime('2026-12-14', today), '2${nb}dni temu');
       expect(distanceInTime('2026-11-16', today), '30${nb}dni temu');
-      expect(distanceInTime('2026-12-24', today), 'za 8${nb}dni');
+      expect(distanceInTime('2026-12-24', today), 'za${nb}8${nb}dni');
     });
     test('months up to 11, with Polish forms', () {
       expect(distanceInTime('2026-11-03', today), 'miesiąc temu');
       expect(distanceInTime('2026-09-16', today), '3${nb}miesiące temu');
       expect(distanceInTime('2026-07-16', today), '5${nb}miesięcy temu');
-      expect(distanceInTime('2027-04-17', today), 'za 4${nb}miesiące');
+      expect(distanceInTime('2027-04-17', today), 'za${nb}4${nb}miesiące');
     });
     test('years, with Polish forms', () {
       expect(distanceInTime('2025-12-16', today), 'rok temu');
@@ -45,7 +45,7 @@ void main() {
       expect(distanceInTime('2009-06-12', today), '17${nb}lat temu');
       expect(distanceInTime('2004-12-16', today), '22${nb}lata temu');
       expect(distanceInTime('2014-12-16', today), '12${nb}lat temu');
-      expect(distanceInTime('2027-12-17', today), 'za rok');
+      expect(distanceInTime('2027-12-17', today), 'za${nb}rok');
     });
   });
 }

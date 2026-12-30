@@ -172,5 +172,5 @@ int daysUntilBirthday(int month, int day, String today) {
 String untilText(int days) => switch (days) {
   0 => 'dziś',
   1 => 'jutro',
-  _ => 'za $days dni',
+  _ => 'za\u00a0$days\u00a0dni',
 };

@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../photos/photo_list.dart';
 import '../photos/photo_store.dart';
 import 'bar_title.dart';
+import 'show_mode.dart';
 import 'theme.dart';
 
 // A photo on the whole screen (ISSUE-017; vault 05_DESIGN/zdjecia.md #V1–#V6): always in the dark mode's values, in
@@ -90,6 +91,9 @@ class _PhotoViewerScreenState extends State<PhotoViewerScreen> {
   bool _zoomed = false;
   bool _deleting = false;
   Offset? _doubleTapAt;
+
+  /// The pages keep their place when the phone turns and the layout changes.
+  final GlobalKey _pagesKey = GlobalKey();
 
   @override
   void initState() {
@@ -194,6 +198,7 @@ class _PhotoViewerScreenState extends State<PhotoViewerScreen> {
     final int count = widget.photos.length;
     final ViewedPhoto current = _current;
     final Widget Function(int)? meetingScreen = widget.meetingScreen;
+    if (isWide(context)) return _wide(context, count, current, meetingScreen);
     return Scaffold(
       backgroundColor: p.background,
       appBar: AppBar(
@@ -207,13 +212,7 @@ class _PhotoViewerScreenState extends State<PhotoViewerScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              '${_index + 1} z\u00a0$count',
-              style: theme.textTheme.titleLarge?.copyWith(
-                color: p.text,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
+            Text(_title(count), style: _titleStyle(theme, p)),
             Text(
               current.contextLine,
               maxLines: 1,
@@ -225,45 +224,13 @@ class _PhotoViewerScreenState extends State<PhotoViewerScreen> {
             ),
           ],
         ),
-        actions: [
-          if (widget.onDelete != null && current.meetingId == null)
-            PopupMenuButton<int>(
-              tooltip: 'Więcej',
-              enabled: !_deleting,
-              onSelected: (_) => unawaited(_delete()),
-              itemBuilder: (context) => [
-                const PopupMenuItem(
-                  value: 0,
-                  child: Row(
-                    children: [
-                      Icon(Icons.delete_rounded),
-                      SizedBox(width: 12),
-                      Text('Usuń zdjęcie'),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-        ],
+        actions: [?_menu(current)],
       ),
       body: SafeArea(
         child: Column(
           children: [
             // #V2
-            Expanded(
-              child: PageView.builder(
-                controller: _pages,
-                physics: _zoomed
-                    ? const NeverScrollableScrollPhysics()
-                    : const PageScrollPhysics(),
-                itemCount: count,
-                onPageChanged: (i) {
-                  _zoom.value = Matrix4.identity();
-                  setState(() => _index = i);
-                },
-                itemBuilder: (context, i) => _page(context, i, count),
-              ),
-            ),
+            Expanded(child: _photos(count)),
             // #V3
             Padding(
               padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
@@ -274,6 +241,159 @@ class _PhotoViewerScreenState extends State<PhotoViewerScreen> {
       ),
     );
   }
+
+  String _title(int count) => '${_index + 1} z\u00a0$count';
+
+  TextStyle? _titleStyle(ThemeData theme, FriendsheetPalette p) => theme
+      .textTheme
+      .titleLarge
+      ?.copyWith(color: p.text, fontWeight: FontWeight.w700);
+
+  /// ⋮ → "Usuń zdjęcie" (#V1, #V5); null where the photo is not deleted.
+  Widget? _menu(ViewedPhoto current) =>
+      widget.onDelete == null || current.meetingId != null
+      ? null
+      : PopupMenuButton<int>(
+          tooltip: 'Więcej',
+          enabled: !_deleting,
+          onSelected: (_) => unawaited(_delete()),
+          itemBuilder: (context) => [
+            const PopupMenuItem(
+              value: 0,
+              child: Row(
+                children: [
+                  Icon(Icons.delete_rounded),
+                  SizedBox(width: 12),
+                  Text('Usuń zdjęcie'),
+                ],
+              ),
+            ),
+          ],
+        );
+
+  /// #V2
+  Widget _photos(int count) => PageView.builder(
+    key: _pagesKey,
+    controller: _pages,
+    physics: _zoomed
+        ? const NeverScrollableScrollPhysics()
+        : const PageScrollPhysics(),
+    itemCount: count,
+    onPageChanged: (i) {
+      _zoom.value = Matrix4.identity();
+      setState(() => _index = i);
+    },
+    itemBuilder: (context, i) => _page(context, i, count),
+  );
+
+  /// The wide layout (pokazywanie.md → Wide layout): a phone held sideways, a television — the photo gets the whole
+  /// height, and everything else a column at its left. A 16:9 photo loses nothing by it.
+  Widget _wide(
+    BuildContext context,
+    int count,
+    ViewedPhoto current,
+    Widget Function(int)? meetingScreen,
+  ) {
+    final ThemeData theme = Theme.of(context);
+    final FriendsheetPalette p = FriendsheetPalette.of(context);
+    final int? meetingId = current.meetingId;
+    Widget step(IconData icon, String name, VoidCallback? go) => IconButton(
+      onPressed: go,
+      icon: Icon(icon, size: 32),
+      color: theme.colorScheme.primary,
+      tooltip: name,
+    );
+    return Scaffold(
+      backgroundColor: p.background,
+      body: SafeArea(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(
+              // Wider for large text; a 16:9 photo then gives up a little of its height.
+              width:
+                  (MediaQuery.sizeOf(context).width *
+                          (MediaQuery.textScalerOf(context).scale(10) > 13
+                              ? 0.28
+                              : 0.2))
+                      .clamp(168, 540),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      BackButton(color: p.text),
+                      const Spacer(),
+                      ?_menu(current),
+                    ],
+                  ),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 12, 8),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(_title(count), style: _titleStyle(theme, p)),
+                          const SizedBox(height: 4),
+                          Text(
+                            // The day in its own line: the column is narrow, and the "·" would hang at a line's end.
+                            current.contextLine.replaceFirst(
+                              RegExp(r' · (?=\d{4}-\d\d-\d\d$)'),
+                              '\n',
+                            ),
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: p.textMuted,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  if (meetingId != null && meetingScreen != null)
+                    // The words in line with the caption above.
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton(
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
+                        ),
+                        onPressed: () => _showMeeting(meetingScreen, meetingId),
+                        child: const Text('Pokaż spotkanie'),
+                      ),
+                    ),
+                  if (count > 1)
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: [
+                        step(
+                          Icons.chevron_left_rounded,
+                          'Poprzednie',
+                          _index > 0 ? () => _go(_index - 1) : null,
+                        ),
+                        step(
+                          Icons.chevron_right_rounded,
+                          'Następne',
+                          _index < count - 1 ? () => _go(_index + 1) : null,
+                        ),
+                      ],
+                    ),
+                  const SizedBox(height: 4),
+                ],
+              ),
+            ),
+            Expanded(child: _photos(count)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showMeeting(Widget Function(int) meetingScreen, int id) => unawaited(
+    Navigator.of(
+      context,
+    ).push<void>(MaterialPageRoute(builder: (_) => meetingScreen(id))),
+  );
 
   /// #V3: "‹ Poprzednie" · ("Pokaż spotkanie") · "Następne ›". When the words do not fit — a 360 dp phone with
   /// "Pokaż spotkanie", large text — the two become "‹" and "›" with their names for the screen reader and a tooltip
@@ -334,13 +454,8 @@ class _PhotoViewerScreenState extends State<PhotoViewerScreen> {
               child: meeting
                   ? Center(
                       child: TextButton(
-                        onPressed: () => unawaited(
-                          Navigator.of(context).push<void>(
-                            MaterialPageRoute(
-                              builder: (_) => meetingScreen(current.meetingId!),
-                            ),
-                          ),
-                        ),
+                        onPressed: () =>
+                            _showMeeting(meetingScreen, current.meetingId!),
                         child: const Text(
                           'Pokaż spotkanie',
                           textAlign: TextAlign.center,

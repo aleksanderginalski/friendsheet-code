@@ -16,6 +16,7 @@ import 'new_person_sheet.dart';
 import 'person_row.dart';
 import 'person_screen.dart';
 import 'polish.dart';
+import 'show_mode.dart';
 import 'theme.dart';
 import 'undo_bar.dart';
 
@@ -195,12 +196,13 @@ class _PersonsScreenState extends State<PersonsScreen> {
       future: _data,
       builder: (context, snapshot) {
         final PersonListData? data = snapshot.data ?? _known;
+        final bool showing = Showing.of(context);
         return Scaffold(
           // #LO1
           appBar: AppBar(
             title: const BarTitle('Osoby'),
             actions: [
-              if (data != null)
+              if (data != null && !showing)
                 TextButton.icon(
                   onPressed: () => unawaited(_add(data)),
                   icon: const Icon(Icons.person_add_rounded, size: 20),
@@ -214,7 +216,9 @@ class _PersonsScreenState extends State<PersonsScreen> {
                 ? Padding(
                     padding: const EdgeInsets.all(16),
                     child: Text(
-                      'Nie udało się odczytać osób. Szczegóły: ⋮ → Stan danych.',
+                      showing
+                          ? 'Nie udało się odczytać osób.'
+                          : 'Nie udało się odczytać osób. Szczegóły: ⋮ → Stan danych.',
                       style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                         color: Theme.of(context).colorScheme.error,
                       ),
@@ -234,6 +238,8 @@ class _PersonsScreenState extends State<PersonsScreen> {
     final FriendsheetPalette p = FriendsheetPalette.of(context);
     final String q = _query.text.trim();
     final bool any = data.people.isNotEmpty;
+    // Shown to others (ISSUE-020): nobody is added, and twins without a nickname are the author's own worry.
+    final bool showing = Showing.of(context);
     // The filter drops itself once nobody is left in it (#LO4a).
     if (_twins && data.twinIds.isEmpty) _twins = false;
     final List<PersonOption> pool = _twins
@@ -300,7 +306,7 @@ class _PersonsScreenState extends State<PersonsScreen> {
                           onTap: () => unawaited(_groups(groups)),
                         ),
                       // #LO3
-                      if (data.twins.isNotEmpty && !_twins) ...[
+                      if (!showing && data.twins.isNotEmpty && !_twins) ...[
                         const SizedBox(height: 10),
                         _TwinsPanel(
                           twins: data.twins,
@@ -319,10 +325,12 @@ class _PersonsScreenState extends State<PersonsScreen> {
               ),
               if (!any)
                 SliverToBoxAdapter(
-                  child: _quiet(
-                    context,
-                    'Dodasz je przy spotkaniu albo przyciskiem „Dodaj”.',
-                  ),
+                  child: showing
+                      ? const SizedBox.shrink()
+                      : _quiet(
+                          context,
+                          'Dodasz je przy spotkaniu albo przyciskiem „Dodaj”.',
+                        ),
                 )
               else ...[
                 PinnedHeaderSliver(child: _pinned(context, data, found.length)),
@@ -339,22 +347,24 @@ class _PersonsScreenState extends State<PersonsScreen> {
                   itemBuilder: (context, i) => switch (items[i]) {
                     final PersonMatch m => PersonRow(
                       person: m.person,
-                      parts: personRowParts(
-                        m.person,
-                        meetings: data.meetingsOf[m.person.id] ?? 0,
-                        // The nickname tells twins apart even where it did not match (lista-osob.md #LO6).
-                        nickname:
-                            m.viaNickname ??
-                            twinNickname(m.person, data.people),
-                      ),
-                      twin: data.twinIds.contains(m.person.id),
+                      parts: showing
+                          ? const []
+                          : personRowParts(
+                              m.person,
+                              meetings: data.meetingsOf[m.person.id] ?? 0,
+                              // The nickname tells twins apart even where it did not match (lista-osob.md #LO6).
+                              nickname:
+                                  m.viaNickname ??
+                                  twinNickname(m.person, data.people),
+                            ),
+                      twin: !showing && data.twinIds.contains(m.person.id),
                       onTap: () => unawaited(_open(m.person.id)),
                     ),
                     final Object l => _Letter(l as String),
                   },
                 ),
                 // #LO8
-                if (q.isNotEmpty)
+                if (q.isNotEmpty && !showing)
                   SliverToBoxAdapter(
                     child: _AddTyped(
                       typed: q,
@@ -402,7 +412,9 @@ class _PersonsScreenState extends State<PersonsScreen> {
               enableSuggestions: false,
               textInputAction: TextInputAction.search,
               decoration: InputDecoration(
-                hintText: 'Szukaj: imię, nazwisko albo ksywka',
+                hintText: Showing.of(context)
+                    ? 'Szukaj: imię albo nazwisko'
+                    : 'Szukaj: imię, nazwisko albo ksywka',
                 hintMaxLines: 2,
                 prefixIcon: const Icon(Icons.search_rounded),
                 suffixIcon: _query.text.isEmpty

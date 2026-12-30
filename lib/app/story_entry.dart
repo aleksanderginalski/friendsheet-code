@@ -11,6 +11,7 @@ import 'activity_icons.dart';
 import 'photo_section.dart';
 import 'photo_viewer_screen.dart';
 import 'polish.dart';
+import 'show_mode.dart';
 import 'theme.dart';
 
 // One entry of the shared story (ISSUE-019; vault 05_DESIGN/wspolna-historia.md #W7, #W7a): a meeting, or the meetings
@@ -20,8 +21,10 @@ import 'theme.dart';
 /// How many notes stand at an entry before "Pokaż wszystkie" (#W7; one meeting of the journal has 34).
 const int storyNotesShown = 5;
 
-/// How many thumbnails stand in the entry's one row; on the last "+N" when there are more.
+/// How many thumbnails stand in the entry's one row; on the last "+N" when there are more. On a wide screen fewer and
+/// larger: they are looked at from a sofa (pokazywanie.md → Wide layout).
 const int storyPhotosShown = 4;
+const int storyPhotosShownWide = 3;
 
 class StoryEntryTile extends StatelessWidget {
   const StoryEntryTile({
@@ -129,7 +132,7 @@ class StoryEntryTile extends StatelessWidget {
                                 children: [
                                   if (entry.isSeries)
                                     TextSpan(
-                                      text: ' · $times',
+                                      text: ' ·\u00a0$times',
                                       style: TextStyle(color: p.textMuted),
                                     ),
                                 ],
@@ -185,7 +188,7 @@ class StoryEntryTile extends StatelessWidget {
   }
 
   String _planned(StoryMeeting m) =>
-      m.day.compareTo(today) > 0 ? ' · zaplanowane' : '';
+      m.day.compareTo(today) > 0 ? ' ·\u00a0zaplanowane' : '';
 
   /// [ofDay]: under its own day's row, so without the day and all of them.
   Widget _notes(
@@ -276,9 +279,9 @@ class StoryEntryTile extends StatelessWidget {
   Widget _photos(BuildContext context, Directory dir, StoryEntry of) {
     final List<MeetingPhotoItem> photos = data.photosOf(of);
     if (photos.isEmpty) return const SizedBox.shrink();
-    final int shown = photos.length > storyPhotosShown
-        ? storyPhotosShown
-        : photos.length;
+    final bool wide = isWide(context);
+    final int inRow = wide ? storyPhotosShownWide : storyPhotosShown;
+    final int shown = photos.length > inRow ? inRow : photos.length;
     final int hidden = photos.length - shown;
     return Padding(
       padding: const EdgeInsets.fromLTRB(indent, 6, 16, 8),
@@ -286,9 +289,12 @@ class StoryEntryTile extends StatelessWidget {
         builder: (context, constraints) {
           const double gap = 8;
           final double room =
-              (constraints.maxWidth - gap * (storyPhotosShown - 1)) /
-              storyPhotosShown;
-          final double tile = room > 96 ? 96 : room;
+              (constraints.maxWidth - gap * (inRow - 1)) / inRow;
+          // On a television as large as three fit; a lone photo no larger than one of three.
+          final double most = wide
+              ? MediaQuery.sizeOf(context).width * 0.19
+              : 96;
+          final double tile = room > most ? most : room;
           return Row(
             children: [
               for (int i = 0; i < shown; i++) ...[
@@ -325,6 +331,34 @@ class StoryEntryTile extends StatelessWidget {
       onTap: () => unawaited(_openPhotos(context, dir, photos, i)),
     );
     if (more == 0) return photo;
+    // On a wide screen the last of the three photos is a third of what is seen from a sofa: the number in its corner,
+    // not a shade over all of it (ui review of ISSUE-020).
+    if (isWide(context)) {
+      return Stack(
+        children: [
+          photo,
+          Positioned(
+            right: 6,
+            bottom: 6,
+            child: IgnorePointer(
+              child: ExcludeSemantics(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xB3000000),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: _more(more),
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
     return Stack(
       children: [
         photo,
@@ -336,17 +370,7 @@ class StoryEntryTile extends StatelessWidget {
                   color: const Color(0x8C000000),
                   borderRadius: BorderRadius.circular(14),
                 ),
-                child: Center(
-                  child: Text(
-                    '+$more',
-                    textScaler: TextScaler.noScaling,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 20,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
+                child: Center(child: _more(more)),
               ),
             ),
           ),
@@ -354,6 +378,16 @@ class StoryEntryTile extends StatelessWidget {
       ],
     );
   }
+
+  static Widget _more(int n) => Text(
+    '+$n',
+    textScaler: TextScaler.noScaling,
+    style: const TextStyle(
+      color: Colors.white,
+      fontSize: 20,
+      fontWeight: FontWeight.w800,
+    ),
+  );
 
   Future<void> _openPhotos(
     BuildContext context,
@@ -363,6 +397,7 @@ class StoryEntryTile extends StatelessWidget {
   ) async {
     await Navigator.of(context).push<PhotoViewerResult>(
       MaterialPageRoute(
+        settings: const RouteSettings(name: photoViewerRoute),
         builder: (_) => PhotoViewerScreen(
           mediaDir: dir,
           photos: [

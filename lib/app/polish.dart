@@ -74,7 +74,7 @@ String distanceInTime(String day, String today) {
           : '$years ${plural(years, 'rok', 'lata', 'lat')}';
     }
   }
-  return ahead ? 'za $span' : '$span temu';
+  return ahead ? 'za\u00a0$span' : '$span temu';
 }
 
 DateTime _date(String day) => DateTime.utc(

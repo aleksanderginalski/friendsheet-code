@@ -105,14 +105,17 @@ void main() {
         );
         expect(find.text('3${nb}spotkania · od 2009'), findsOneWidget);
         expect(
-          find.text('ostatnio 2026-12-14 · 2${nb}dni temu'),
+          find.text('ostatnio 2026-12-14 ·${nb}2${nb}dni temu'),
           findsOneWidget,
         );
-        expect(node('Urodziny: 14${nb}marca, za 88${nb}dni'), findsOneWidget);
+        expect(
+          node('Urodziny: 14${nb}marca, za${nb}88${nb}dni'),
+          findsOneWidget,
+        );
         expect(node('Zmyślka, pierwsza, na kafelkach'), findsOneWidget);
         expect(node('Testowa'), findsOneWidget);
         expect(node('Para: Przykładek Zmyślony'), findsOneWidget);
-        expect(find.text('Zmyślona paczka · 2${nb}osoby'), findsOneWidget);
+        expect(find.text('Zmyślona paczka ·${nb}2${nb}osoby'), findsOneWidget);
         final List<double> tops = [
           for (final String t in [
             'Testyna Wymyślińska',
@@ -240,7 +243,7 @@ void main() {
         await openPerson(tester, P.testyna);
         await tapAndSettle(
           tester,
-          node('Urodziny: 14${nb}marca, za 88${nb}dni'),
+          node('Urodziny: 14${nb}marca, za${nb}88${nb}dni'),
         );
         expect(inSheet(find.text('Urodziny')), findsOneWidget);
         expect(lip(tester, 'Zapisz urodziny').onPressed, isNull);
@@ -291,7 +294,7 @@ void main() {
         final String before = (await tester.runAsync(() => fingerprintOf(db)))!;
         await tapAndSettle(
           tester,
-          node('Urodziny: 14${nb}marca, za 88${nb}dni'),
+          node('Urodziny: 14${nb}marca, za${nb}88${nb}dni'),
         );
         await tapAndSettle(tester, find.text('Usuń datę'));
         expect(find.text('Usunąć urodziny?'), findsOneWidget);
@@ -310,7 +313,7 @@ void main() {
         await until(
           tester,
           () => find
-              .bySemanticsLabel('Urodziny: 14${nb}marca, za 88${nb}dni')
+              .bySemanticsLabel('Urodziny: 14${nb}marca, za${nb}88${nb}dni')
               .evaluate()
               .isNotEmpty,
         );
@@ -672,10 +675,12 @@ void main() {
       'the group\'s name lines up with the pair\'s (one column of text)',
       (tester) async {
         await openPerson(tester, P.testyna);
-        await tester.ensureVisible(find.text('Zmyślona paczka · 2${nb}osoby'));
+        await tester.ensureVisible(
+          find.text('Zmyślona paczka ·${nb}2${nb}osoby'),
+        );
         await tester.pumpAndSettle();
         expect(
-          tester.getTopLeft(find.text('Zmyślona paczka · 2${nb}osoby')).dx,
+          tester.getTopLeft(find.text('Zmyślona paczka ·${nb}2${nb}osoby')).dx,
           tester.getTopLeft(find.text('Przykładek Zmyślony')).dx,
         );
       },

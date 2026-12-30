@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'show_mode.dart';
 import 'theme.dart';
 
 /// The way to the shared story from a person's and a group's screen (ISSUE-019; osoba.md #R4a, grupa.md #G3a): the
@@ -12,10 +13,14 @@ class StoryLink extends StatelessWidget {
   static const String title = 'Wspólna historia';
   static const String about = 'rok po roku, z\u00a0notatkami i\u00a0zdjęciami';
 
+  /// Shown to others (ISSUE-020): without a word about notes.
+  static const String aboutShown = 'rok po roku, ze zdjęciami';
+
   @override
   Widget build(BuildContext context) {
     final FriendsheetPalette p = FriendsheetPalette.of(context);
     final ThemeData theme = Theme.of(context);
+    final String about = Showing.of(context) ? aboutShown : StoryLink.about;
     return Semantics(
       button: onTap != null,
       label: '$title, $about',

@@ -16,6 +16,7 @@ import 'choice_tile.dart';
 import 'note_sheet.dart';
 import 'photo_section.dart';
 import 'polish.dart';
+import 'show_mode.dart';
 import 'theme.dart';
 import 'undo_bar.dart';
 
@@ -221,10 +222,11 @@ class _MeetingScreenState extends State<MeetingScreen> {
       future: _details,
       builder: (context, snapshot) {
         final MeetingDetails? d = snapshot.data ?? _known;
+        final bool showing = Showing.of(context);
         return Scaffold(
           // #P1: back, "Popraw", ⋮ → "Usuń spotkanie".
           appBar: AppBar(
-            actions: d == null
+            actions: d == null || showing
                 ? null
                 : [
                     TextButton.icon(
@@ -278,6 +280,9 @@ class _MeetingScreenState extends State<MeetingScreen> {
       fontWeight: FontWeight.w600,
     );
     final List<StoredActivity> activities = d.shownActivities;
+    // Shown to others (ISSUE-020): no notes and no way to write one, no weight (how much the evening meant is the
+    // author's own), no empty sections.
+    final bool showing = Showing.of(context);
     return SafeArea(
       top: false,
       child: ListView(
@@ -299,14 +304,17 @@ class _MeetingScreenState extends State<MeetingScreen> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Text(
-              '${d.day} · ${weekday(d.day)} · ${distanceInTime(d.day, today)} · waga ${d.weight}',
+              '${d.day} ·\u00a0${weekday(d.day)} ·\u00a0${distanceInTime(d.day, today)}${showing ? '' : ' ·\u00a0waga ${d.weight}'}',
               style: muted,
             ),
           ),
           // #P4
-          _section(context, 'Kto'),
+          if (!showing || d.people.isNotEmpty) _section(context, 'Kto'),
           if (d.people.isEmpty)
-            _none(context, 'Nikt nie jest wpisany.')
+            if (showing)
+              const SizedBox.shrink()
+            else
+              _none(context, 'Nikt nie jest wpisany.')
           else
             for (final PersonOption person in d.people)
               _PersonRow(
@@ -315,9 +323,13 @@ class _MeetingScreenState extends State<MeetingScreen> {
                 onTap: () => unawaited(_openPerson(person.id)),
               ),
           // #P5
-          _section(context, 'Co robiliście?'),
+          if (!showing || activities.isNotEmpty)
+            _section(context, 'Co robiliście?'),
           if (activities.isEmpty)
-            _none(context, 'Bez aktywności.')
+            if (showing)
+              const SizedBox.shrink()
+            else
+              _none(context, 'Bez aktywności.')
           else
             for (final StoredActivity activity in activities)
               ConstrainedBox(
@@ -363,27 +375,29 @@ class _MeetingScreenState extends State<MeetingScreen> {
               ),
           // #P6, #P6a — in the showing mode (ISSUE-020) this section does not exist. Without notes only "Dopisz
           // notatkę": it says the same as "Bez notatki." did.
-          _section(context, 'Notatki'),
-          for (int i = 0; i < d.storedNotes.length; i++)
-            _NotePanel(
-              note: d.storedNotes[i],
-              place: i + 1,
-              of: d.storedNotes.length,
-              onTap: _deleting
-                  ? null
-                  : () => unawaited(_writeNote(d, note: d.storedNotes[i])),
-            ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                onPressed: _deleting ? null : () => unawaited(_writeNote(d)),
-                icon: const Icon(Icons.add_rounded, size: 20),
-                label: const Text('Dopisz notatkę'),
+          if (!showing) ...[
+            _section(context, 'Notatki'),
+            for (int i = 0; i < d.storedNotes.length; i++)
+              _NotePanel(
+                note: d.storedNotes[i],
+                place: i + 1,
+                of: d.storedNotes.length,
+                onTap: _deleting
+                    ? null
+                    : () => unawaited(_writeNote(d, note: d.storedNotes[i])),
+              ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: _deleting ? null : () => unawaited(_writeNote(d)),
+                  icon: const Icon(Icons.add_rounded, size: 20),
+                  label: const Text('Dopisz notatkę'),
+                ),
               ),
             ),
-          ),
+          ],
           // #P17 (M1 — D3 of ISSUE-017): the last section, under the notes. In the showing mode (ISSUE-020) the photos
           // stay, without "Dodaj zdjęcia".
           if (widget.photos case final PhotoServices photos)

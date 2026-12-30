@@ -75,7 +75,9 @@ void main() {
         await open(tester, M.planszowki);
         expect(find.text('Planszówki u Testyny'), findsOneWidget);
         expect(
-          find.text('2009-06-12 · piątek · 17${nb}lat temu · waga${nb}5'),
+          find.text(
+            '2009-06-12 ·${nb}piątek ·${nb}17${nb}lat temu ·${nb}waga${nb}5',
+          ),
           findsOneWidget,
         );
         final List<String> people = [
@@ -116,7 +118,9 @@ void main() {
     testWidgets('a planned meeting: "za 4 miesiące"', (tester) async {
       await open(tester, M.wyjazd);
       expect(
-        find.text('2027-04-17 · sobota · za 4${nb}miesiące · waga${nb}8'),
+        find.text(
+          '2027-04-17 ·${nb}sobota ·${nb}za${nb}4${nb}miesiące ·${nb}waga${nb}8',
+        ),
         findsOneWidget,
       );
     });

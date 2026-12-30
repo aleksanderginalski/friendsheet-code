@@ -9,6 +9,7 @@ import '../backup/backup_service.dart';
 import '../backup/restore_service.dart';
 import '../data/data_location.dart';
 import '../data/database.dart';
+import '../data/show_database.dart';
 import '../import/copy_documents.dart';
 import '../photos/photo_preparer.dart';
 import '../photos/photo_store.dart';
@@ -26,10 +27,12 @@ import 'photo_picker.dart';
 import 'photo_section.dart';
 import 'restore_notice.dart';
 import 'restore_screen.dart';
+import 'show_mode.dart';
 import 'start_screen.dart';
 import 'stats_screen.dart';
 import 'story_screen.dart';
 import 'theme.dart';
+import 'undo_bar.dart';
 
 /// Everything that holds the open database — built at the start and again after a restore (`main.dart`).
 class AppData {
@@ -51,6 +54,8 @@ class AppData {
 /// [database] is opened by `main.dart` before the first frame (ISSUE-004); the "Stan danych" screen is the first to
 /// read it (ISSUE-005). While the app runs, every write through drift asks for a background backup (ISSUE-006). After a
 /// restore (ISSUE-007) the app opens its data again through [reopen] and starts over on "Stan danych" with the notice.
+/// In the showing mode (ISSUE-020) every screen stands on a second connection, without the private words and without
+/// writing; entering and leaving starts the screens over, so none of the other side stays under them.
 class FriendsheetApp extends StatefulWidget {
   const FriendsheetApp({
     super.key,
@@ -63,6 +68,7 @@ class FriendsheetApp extends StatefulWidget {
     this.reopen,
     this.photoPicker = const SystemPhotoPicker(),
     this.photoPreparer = const PlatformPhotoPreparer(),
+    this.openForShowing = openShowDatabase,
   });
 
   final FriendsheetDatabase database;
@@ -84,6 +90,9 @@ class FriendsheetApp extends StatefulWidget {
   final PhotoPicker photoPicker;
   final PhotoPreparer photoPreparer;
 
+  /// The journal of the showing mode (ISSUE-020), from the database's file; tests open it without a background isolate.
+  final FriendsheetDatabase Function(File file) openForShowing;
+
   @override
   State<FriendsheetApp> createState() => _FriendsheetAppState();
 }
@@ -98,6 +107,15 @@ class _FriendsheetAppState extends State<FriendsheetApp> {
   int _generation = 0;
   RestoreNotice? _notice;
 
+  /// The showing mode's journal; null — the usual app. [_story] is the story the mode was started from.
+  FriendsheetDatabase? _showing;
+  StoryView? _story;
+  bool _switching = false;
+  FullScreenObserver _observer = FullScreenObserver();
+
+  /// What the screens read: in the showing mode the connection without the private words.
+  FriendsheetDatabase get _journal => _showing ?? _database;
+
   @override
   void initState() {
     super.initState();
@@ -107,7 +125,63 @@ class _FriendsheetAppState extends State<FriendsheetApp> {
   @override
   void dispose() {
     unawaited(_changes.cancel());
+    unawaited(_showing?.close());
     super.dispose();
+  }
+
+  /// "Pokaż innym" (pokazywanie.md #T1): the window first; then the same [story], or the start.
+  Future<void> _show(BuildContext context, [StoryView? story]) async {
+    if (_switching || _showing != null) return;
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    if (!await askToShow(context) || _switching || !mounted) return;
+    _switching = true;
+    FriendsheetDatabase? journal;
+    try {
+      journal = widget.openForShowing(widget.location.databaseFile);
+      // drift opens at the first query: a connection that cannot be had says so here, not on every screen.
+      await journal.customSelect('SELECT 1').getSingle();
+    } on Object {
+      _switching = false;
+      unawaited(journal?.close());
+      unawaited(showInfoBar(messenger, 'Nie udało się włączyć pokazywania.'));
+      return;
+    }
+    _switching = false;
+    if (!mounted) {
+      unawaited(journal.close());
+      return;
+    }
+    unawaited(keepScreenOn(true));
+    setState(() {
+      _showing = journal;
+      _story = story;
+      _notice = null;
+      _observer = FullScreenObserver();
+      _generation++;
+    });
+  }
+
+  /// "Zakończ" (#T2, #T2a): asks, then goes to the start, never to the screen before — a television still mirroring the
+  /// phone would get the notes.
+  Future<void> _endShowing() async {
+    final FriendsheetDatabase? journal = _showing;
+    final NavigatorState? navigator = _observer.navigator;
+    if (journal == null || navigator == null || _switching) return;
+    // The bar stands above the window too: a second touch opens no second one.
+    _switching = true;
+    final bool sure = await askToEnd(navigator.context);
+    _switching = false;
+    if (!sure || !mounted) return;
+    unawaited(keepScreenOn(false));
+    setState(() {
+      _showing = null;
+      _story = null;
+      _observer = FullScreenObserver();
+      _generation++;
+    });
+    // The mode's screens are gone after this frame; nothing asks the connection any more.
+    await WidgetsBinding.instance.endOfFrame;
+    await journal.close();
   }
 
   /// After a restore (or one interrupted after the old database was closed): the data on disk is the old or the new,
@@ -130,10 +204,11 @@ class _FriendsheetAppState extends State<FriendsheetApp> {
   // (ISSUE-012), a person to their groups and a group to its people (ISSUE-013) — are built by methods, so each can
   // reach the others.
 
-  /// Adding, showing and deleting photos (ISSUE-017) — over the database of the moment (a restore replaces it).
+  /// Adding, showing and deleting photos (ISSUE-017) — over the database of the moment (a restore or the showing mode
+  /// replaces it).
   PhotoServices get _photos => PhotoServices(
     store: PhotoStore(
-      database: _database,
+      database: _journal,
       mediaDir: widget.location.mediaDir,
       stagingDir: photoStagingDir(widget.location),
       preparer: widget.photoPreparer,
@@ -142,7 +217,7 @@ class _FriendsheetAppState extends State<FriendsheetApp> {
   );
 
   Widget _meetingScreen(int id) => MeetingScreen(
-    database: _database,
+    database: _journal,
     meetingId: id,
     editScreen: (details) =>
         NewMeetingScreen(database: _database, editing: details),
@@ -151,10 +226,10 @@ class _FriendsheetAppState extends State<FriendsheetApp> {
   );
 
   Widget _personScreen(int id) => PersonScreen(
-    database: _database,
+    database: _journal,
     personId: id,
     meetingsScreen: (personId) => PersonMeetingsScreen(
-      database: _database,
+      database: _journal,
       personId: personId,
       meetingScreen: _meetingScreen,
     ),
@@ -167,33 +242,39 @@ class _FriendsheetAppState extends State<FriendsheetApp> {
   );
 
   Widget _personsScreen({bool twinsOnly = false}) => PersonsScreen(
-    database: _database,
+    database: _journal,
     personScreen: _personScreen,
     groupsScreen: (_) => _groupsScreen(),
     twinsOnly: twinsOnly,
   );
 
   Widget _groupScreen(int id) => GroupScreen(
-    database: _database,
+    database: _journal,
     groupId: id,
     personScreen: _personScreen,
     storyScreen: _storyScreen,
   );
 
-  /// The shared story (ISSUE-019); without [people] it asks first whose.
-  Widget _storyScreen([List<int> people = const []]) => StoryScreen(
-    database: _database,
-    people: people,
-    meetingScreen: _meetingScreen,
-    mediaDir: widget.location.mediaDir,
-  );
+  /// The shared story (ISSUE-019); without [people] it asks first whose. [view] — the one the showing mode was started
+  /// from, with its people, year and N (ISSUE-020).
+  Widget _storyScreen([List<int> people = const [], StoryView? view]) =>
+      StoryScreen(
+        database: _journal,
+        people: view?.people ?? people,
+        view: view,
+        meetingScreen: _meetingScreen,
+        mediaDir: widget.location.mediaDir,
+        onShow: _showing == null ? _show : null,
+      );
 
   Widget _groupsScreen() =>
-      GroupsScreen(database: _database, groupScreen: _groupScreen);
+      GroupsScreen(database: _journal, groupScreen: _groupScreen);
 
   @override
   Widget build(BuildContext context) {
     final RestoreService? restore = _restore;
+    final bool showing = _showing != null;
+    final StoryView? story = _story;
     Widget dataState({RestoreNotice? notice}) => DataStateScreen(
       database: _database,
       location: widget.location,
@@ -202,27 +283,37 @@ class _FriendsheetAppState extends State<FriendsheetApp> {
       backup: _backup,
       notice: notice,
     );
-    Widget start() => StartScreen(
-      database: _database,
-      backup: _backup,
-      newMeetingScreen: (_) =>
-          NewMeetingScreen(database: _database, photos: _photos),
-      meetingScreen: _meetingScreen,
-      personsScreen: (_) => _personsScreen(),
-      activitiesScreen: (_) => ActivitiesScreen(database: _database),
-      statsScreen: (_) =>
-          StatsScreen(database: _database, personScreen: _personScreen),
-      storyScreen: (_) => _storyScreen(),
-      dataStateScreen: (_) => dataState(),
-      restoreScreen: restore == null || widget.reopen == null
-          ? null
-          : (_) => RestoreScreen(
-              restore: restore,
-              database: _database,
-              location: widget.location,
-              onRestored: _reload,
-            ),
-    );
+    // In the showing mode the start leads only to what is shown (pokazywanie.md #T3).
+    Widget start() => showing
+        ? StartScreen(
+            database: _journal,
+            meetingScreen: _meetingScreen,
+            personsScreen: (_) => _personsScreen(),
+            storyScreen: (_) => _storyScreen(),
+            dataStateScreen: (_) => dataState(),
+          )
+        : StartScreen(
+            database: _database,
+            backup: _backup,
+            newMeetingScreen: (_) =>
+                NewMeetingScreen(database: _database, photos: _photos),
+            meetingScreen: _meetingScreen,
+            personsScreen: (_) => _personsScreen(),
+            activitiesScreen: (_) => ActivitiesScreen(database: _database),
+            statsScreen: (_) =>
+                StatsScreen(database: _database, personScreen: _personScreen),
+            storyScreen: (_) => _storyScreen(),
+            onShow: _show,
+            dataStateScreen: (_) => dataState(),
+            restoreScreen: restore == null || widget.reopen == null
+                ? null
+                : (_) => RestoreScreen(
+                    restore: restore,
+                    database: _database,
+                    location: widget.location,
+                    onRestored: _reload,
+                  ),
+          );
     return MaterialApp(
       key: ValueKey<int>(_generation),
       title: 'Friendsheet',
@@ -236,6 +327,14 @@ class _FriendsheetAppState extends State<FriendsheetApp> {
       locale: const Locale('pl'),
       supportedLocales: const [Locale('pl')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      navigatorObservers: [_observer],
+      builder: showing
+          ? (context, child) => ShowFrame(
+              fullScreen: _observer.fullScreen,
+              onEnd: () => unawaited(_endShowing()),
+              child: child!,
+            )
+          : null,
       // No `home`: Flutter refuses it next to `onGenerateInitialRoutes` (Grobing ISSUE-009). The start screen is the
       // only named route; after a restore "Stan danych" opens on top of it with the notice.
       onGenerateRoute: (_) => MaterialPageRoute<void>(builder: (_) => start()),
@@ -243,6 +342,10 @@ class _FriendsheetAppState extends State<FriendsheetApp> {
         MaterialPageRoute<void>(builder: (_) => start()),
         if (_notice != null)
           MaterialPageRoute<void>(builder: (_) => dataState(notice: _notice)),
+        if (story != null)
+          MaterialPageRoute<void>(
+            builder: (_) => _storyScreen(story.people, story),
+          ),
       ],
     );
   }

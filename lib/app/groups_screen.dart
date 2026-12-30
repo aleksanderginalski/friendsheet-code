@@ -9,6 +9,7 @@ import 'bar_title.dart';
 import 'group_screen.dart';
 import 'group_sheets.dart';
 import 'polish.dart';
+import 'show_mode.dart';
 import 'theme.dart';
 import 'undo_bar.dart';
 
@@ -83,16 +84,18 @@ class _GroupsScreenState extends State<GroupsScreen> {
       builder: (context, snapshot) {
         if (snapshot.hasData) _known = snapshot.data;
         final List<GroupRow>? groups = snapshot.data ?? _known;
+        final bool showing = Showing.of(context);
         return Scaffold(
           // #GL1
           appBar: AppBar(
             title: const BarTitle('Grupy'),
             actions: [
-              TextButton.icon(
-                onPressed: () => unawaited(_add()),
-                icon: const Icon(Icons.group_add_rounded, size: 20),
-                label: const Text('Nowa grupa'),
-              ),
+              if (!showing)
+                TextButton.icon(
+                  onPressed: () => unawaited(_add()),
+                  icon: const Icon(Icons.group_add_rounded, size: 20),
+                  label: const Text('Nowa grupa'),
+                ),
             ],
           ),
           body: SafeArea(
@@ -101,7 +104,9 @@ class _GroupsScreenState extends State<GroupsScreen> {
                 ? Padding(
                     padding: const EdgeInsets.all(16),
                     child: Text(
-                      'Nie udało się odczytać grup. Szczegóły: ⋮ → Stan danych.',
+                      showing
+                          ? 'Nie udało się odczytać grup.'
+                          : 'Nie udało się odczytać grup. Szczegóły: ⋮ → Stan danych.',
                       style: theme.textTheme.bodyLarge?.copyWith(
                         color: theme.colorScheme.error,
                       ),
@@ -127,7 +132,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
                                     : '$n ${plural(n, 'grupa', 'grupy', 'grup')}',
                                 style: muted,
                               ),
-                              if (n == 0)
+                              if (n == 0 && !showing)
                                 Padding(
                                   padding: const EdgeInsets.only(top: 8),
                                   child: Text(

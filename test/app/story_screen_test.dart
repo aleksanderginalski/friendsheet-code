@@ -133,7 +133,10 @@ void main() {
     'warunek 4: the evenings with a number are one entry with the notes of all of them; it unfolds into days',
     (tester) async {
       await open(tester, pair);
-      expect(find.text('Planszówki u Testyny · 3${nb}razy'), findsOneWidget);
+      expect(
+        find.text('Planszówki u Testyny ·${nb}3${nb}razy'),
+        findsOneWidget,
+      );
       expect(find.text('od${nb}2026-01-10 do${nb}2026-11-07'), findsOneWidget);
       // Two notes of one day under one date.
       expect(find.text('2026-01-10\nZmyślona notatka a'), findsOneWidget);
@@ -141,7 +144,7 @@ void main() {
       expect(find.text('2026-03-05\nZmyślona notatka c'), findsOneWidget);
       expect(find.text('Planszówki u Testyny 4'), findsNothing);
 
-      await tap(tester, find.text('Planszówki u Testyny · 3${nb}razy'));
+      await tap(tester, find.text('Planszówki u Testyny ·${nb}3${nb}razy'));
       expect(find.text('Planszówki u Testyny 4'), findsOneWidget);
       expect(find.text('planszowki  u testyny 2'), findsOneWidget);
       expect(find.text('także: Żartomir'), findsOneWidget);
@@ -160,7 +163,7 @@ void main() {
       // Back where it was, still unfolded.
       expect(find.text('Planszówki u Testyny 4'), findsOneWidget);
 
-      await tap(tester, find.text('Planszówki u Testyny · 3${nb}razy'));
+      await tap(tester, find.text('Planszówki u Testyny ·${nb}3${nb}razy'));
       expect(find.text('Planszówki u Testyny 4'), findsNothing);
     },
   );
@@ -192,7 +195,7 @@ void main() {
       await tap(tester, find.bySemanticsLabel(RegExp('^Rok 2024, .*wybierz')));
       await tap(tester, find.text('2027').last);
       expect(find.text('Kulig'), findsOneWidget);
-      expect(find.text('2027-01-20 · zaplanowane'), findsOneWidget);
+      expect(find.text('2027-01-20 ·${nb}zaplanowane'), findsOneWidget);
       expect(find.text('także: Figlina'), findsOneWidget);
 
       await tap(tester, find.text('Wszystkie lata'));

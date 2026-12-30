@@ -6,7 +6,8 @@ import 'polish.dart';
 import 'theme.dart';
 
 /// The line under a person's name on the list of people (lista-osob.md #LO6) — "ksywka: Zmyślka · 34 spotkania ·
-/// ostatnio 2026-11-03" — split into its parts; the screen reader hears them with commas.
+/// ostatnio 2026-11-03" — split into its parts; the screen reader hears them with commas. In the showing mode the rows
+/// stand without it: row under row the numbers are the ranking the mode hides (ISSUE-020).
 List<String> personRowParts(
   PersonOption person, {
   required int meetings,
@@ -81,12 +82,13 @@ class PersonRow extends StatelessWidget {
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  Text(
-                    aside,
-                    maxLines: large ? 2 : 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: small,
-                  ),
+                  if (aside.isNotEmpty)
+                    Text(
+                      aside,
+                      maxLines: large ? 2 : 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: small,
+                    ),
                   if (twin)
                     Row(
                       children: [

@@ -14,6 +14,7 @@ import 'lip_button.dart';
 import 'meeting_list_view.dart';
 import 'meeting_screen.dart';
 import 'polish.dart';
+import 'show_mode.dart';
 import 'story_link.dart';
 import 'switch_reminder.dart';
 import 'topic_question.dart';
@@ -40,6 +41,7 @@ class StartScreen extends StatefulWidget {
     this.activitiesScreen,
     this.statsScreen,
     this.storyScreen,
+    this.onShow,
     this.clock = DateTime.now,
   });
 
@@ -72,6 +74,9 @@ class StartScreen extends StatefulWidget {
 
   /// Builds a meeting's screen for the list (ISSUE-010); without it a row opens nothing.
   final Widget Function(int meetingId)? meetingScreen;
+
+  /// ⋮ → "Pokaż innym" (ISSUE-020); without it the menu has no such item.
+  final Future<void> Function(BuildContext context)? onShow;
 
   final DateTime Function() clock;
 
@@ -187,6 +192,9 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final WidgetBuilder? restore = widget.restoreScreen;
     final WidgetBuilder? newMeeting = widget.newMeetingScreen;
+    final bool showing = Showing.of(context);
+    // Sideways the button at the bottom would leave the list one row: the story stands in the bar.
+    final bool storyInBar = showing && isWide(context);
     final ThemeData theme = Theme.of(context);
     final ColorScheme colors = theme.colorScheme;
     return Scaffold(
@@ -200,6 +208,13 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
           // _kMaxTitleTextScaleFactor), and "Osoby" next to ⋮ never was a title (ui review 2026-12-19).
           textScaler: MediaQuery.textScalerOf(context),
           buttons: [
+            if (widget.storyScreen case final WidgetBuilder story
+                when storyInBar)
+              (
+                StoryLink.title,
+                Icons.auto_stories_rounded,
+                () => unawaited(_open(story)),
+              ),
             // ISSUE-016 D1 = E-a: the statistics one tap away, left of "Osoby" (ekran-startowy.md → Navigation).
             if (widget.statsScreen case final WidgetBuilder stats)
               (
@@ -213,39 +228,53 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
           ],
         ),
         actions: [
-          PopupMenuButton<_Menu>(
-            tooltip: 'Więcej',
-            onSelected: (item) => _open(switch (item) {
-              _Menu.story => widget.storyScreen!,
-              _Menu.activities => widget.activitiesScreen!,
-              _Menu.dataState => widget.dataStateScreen,
-              _Menu.restore => restore!,
-            }),
-            itemBuilder: (context) => [
-              // ISSUE-019: the story of anyone, a pair or a group — until ISSUE-025 brings the tabs at the bottom.
-              if (widget.storyScreen != null)
+          // In the showing mode everything behind ⋮ is the author's own (pokazywanie.md #T3).
+          if (showing)
+            // The buttons' own margin shrinks with large text.
+            SizedBox(
+              width: MediaQuery.textScalerOf(context).scale(10) > 13 ? 8 : 0,
+            )
+          else
+            PopupMenuButton<_Menu>(
+              tooltip: 'Więcej',
+              onSelected: (item) => unawaited(switch (item) {
+                _Menu.story => _open(widget.storyScreen!),
+                _Menu.show => widget.onShow!(context),
+                _Menu.activities => _open(widget.activitiesScreen!),
+                _Menu.dataState => _open(widget.dataStateScreen),
+                _Menu.restore => _open(restore!),
+              }),
+              itemBuilder: (context) => [
+                // ISSUE-019: the story of anyone, a pair or a group — until ISSUE-025 brings the tabs at the bottom.
+                if (widget.storyScreen != null)
+                  const PopupMenuItem(
+                    value: _Menu.story,
+                    child: Text(StoryLink.title),
+                  ),
+                // ISSUE-020: the journal for others, without the private words.
+                if (widget.onShow != null)
+                  const PopupMenuItem(
+                    value: _Menu.show,
+                    child: Text('Pokaż innym'),
+                  ),
+                // ISSUE-014, D6 = W-a: tidying the tree is rare, so it waits in ⋮, above the technical items
+                // (ekran-startowy.md → Navigation).
+                if (widget.activitiesScreen != null)
+                  const PopupMenuItem(
+                    value: _Menu.activities,
+                    child: Text('Aktywności'),
+                  ),
                 const PopupMenuItem(
-                  value: _Menu.story,
-                  child: Text(StoryLink.title),
+                  value: _Menu.dataState,
+                  child: Text('Stan danych'),
                 ),
-              // ISSUE-014, D6 = W-a: tidying the tree is rare, so it waits in ⋮, above the technical items
-              // (ekran-startowy.md → Navigation).
-              if (widget.activitiesScreen != null)
-                const PopupMenuItem(
-                  value: _Menu.activities,
-                  child: Text('Aktywności'),
-                ),
-              const PopupMenuItem(
-                value: _Menu.dataState,
-                child: Text('Stan danych'),
-              ),
-              if (restore != null)
-                const PopupMenuItem(
-                  value: _Menu.restore,
-                  child: Text('Odtwórz z\u00a0kopii'),
-                ),
-            ],
-          ),
+                if (restore != null)
+                  const PopupMenuItem(
+                    value: _Menu.restore,
+                    child: Text('Odtwórz z\u00a0kopii'),
+                  ),
+              ],
+            ),
         ],
       ),
       body: SafeArea(
@@ -271,7 +300,7 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
                       ),
                     ),
                     if (s != null) ..._summary(context, s),
-                    _reminder(context),
+                    if (!showing) _reminder(context),
                   ];
                   if (db == null) {
                     return ListView(
@@ -302,7 +331,12 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
       ),
       // In the bottom bar, not the body: the floating bar with "Cofnij" stands above it, not over it (lista-spotkan.md
       // #9; found at step 0 of ISSUE-010).
-      bottomNavigationBar: newMeeting == null || _searching
+      // In the showing mode the shared story stands in its place, once there is anything to show.
+      bottomNavigationBar: storyInBar
+          ? null
+          : showing
+          ? _storyButton()
+          : newMeeting == null || _searching
           ? null
           : SafeArea(
               child: Padding(
@@ -314,6 +348,29 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
                 ),
               ),
             ),
+    );
+  }
+
+  Widget? _storyButton() {
+    final WidgetBuilder? story = widget.storyScreen;
+    if (story == null || _searching) return null;
+    return FutureBuilder<_StartState>(
+      future: _state,
+      builder: (context, snapshot) {
+        final _StartState? s = snapshot.data ?? _known;
+        return s?.list == null || s!.list!.meetings.isEmpty
+            ? const SizedBox.shrink()
+            : SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                  child: LipButton.filled(
+                    label: StoryLink.title,
+                    icon: Icons.auto_stories_rounded,
+                    onPressed: () => unawaited(_open(story)),
+                  ),
+                ),
+              );
+      },
     );
   }
 
@@ -332,7 +389,9 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
     return [
       if (s.countFailed)
         Text(
-          'Nie udało się odczytać dziennika. Szczegóły: ⋮ → Stan danych.',
+          Showing.of(context)
+              ? 'Nie udało się odczytać dziennika.'
+              : 'Nie udało się odczytać dziennika. Szczegóły: ⋮ → Stan danych.',
           style: theme.textTheme.bodyLarge?.copyWith(color: colors.error),
         )
       else if (n != null)
@@ -360,7 +419,7 @@ class _StartScreenState extends State<StartScreen> with WidgetsBindingObserver {
   }
 }
 
-enum _Menu { story, activities, dataState, restore }
+enum _Menu { story, show, activities, dataState, restore }
 
 /// #S1's text buttons, right-aligned in the space left of ⋮: with their icons while all of them fit, without when not
 /// — the words stay always (ekran-startowy.md S1, the rule of "Dodaj" in lista-osob.md); if even the words do not fit,

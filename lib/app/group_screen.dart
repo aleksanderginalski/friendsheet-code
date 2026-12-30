@@ -14,6 +14,7 @@ import 'person_row.dart';
 import 'person_screen.dart';
 import 'person_sheets.dart';
 import 'polish.dart';
+import 'show_mode.dart';
 import 'story_link.dart';
 import 'switch_reminder.dart';
 import 'theme.dart';
@@ -192,10 +193,11 @@ class _GroupScreenState extends State<GroupScreen> {
       future: _details,
       builder: (context, snapshot) {
         final GroupDetails? d = snapshot.data ?? _known;
+        final bool showing = Showing.of(context);
         return Scaffold(
           // #G1: back, "Popraw", ⋮ → "Usuń grupę".
           appBar: AppBar(
-            actions: d == null
+            actions: d == null || showing
                 ? null
                 : [
                     TextButton.icon(
@@ -258,6 +260,8 @@ class _GroupScreenState extends State<GroupScreen> {
     final FriendsheetPalette p = FriendsheetPalette.of(context);
     final Widget Function(int)? personScreen = widget.personScreen;
     final List<PersonOption> everyone = d.list.people;
+    // Shown to others (ISSUE-020): the group as it is, nothing to change.
+    final bool showing = Showing.of(context);
     final List<Widget> head = [
       // #G2
       Padding(
@@ -295,10 +299,11 @@ class _GroupScreenState extends State<GroupScreen> {
         ),
       ),
       // #G3
-      const Padding(
-        padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
-        child: SwitchReminder(),
-      ),
+      if (!showing)
+        const Padding(
+          padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
+          child: SwitchReminder(),
+        ),
       // #G3a (ISSUE-019)
       if (widget.storyScreen case final story? when d.members.isNotEmpty)
         StoryLink(
@@ -323,7 +328,7 @@ class _GroupScreenState extends State<GroupScreen> {
                 ),
               ),
             ),
-            if (d.members.isNotEmpty)
+            if (d.members.isNotEmpty && !showing)
               TextButton.icon(
                 onPressed: _busy ? null : () => _members(d),
                 icon: const Icon(Icons.person_add_rounded, size: 20),
@@ -349,32 +354,37 @@ class _GroupScreenState extends State<GroupScreen> {
               ),
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: LipButton.filled(
-              label: 'Dodaj osoby',
-              icon: Icons.person_add_rounded,
-              onPressed: _busy ? null : () => _members(d),
+          if (!showing)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: LipButton.filled(
+                label: 'Dodaj osoby',
+                icon: Icons.person_add_rounded,
+                onPressed: _busy ? null : () => _members(d),
+              ),
             ),
-          ),
         ],
       );
     }
-    // #G5: built as it scrolls — a group may have 80 people.
+    // #G5: built as it scrolls — a group may have 80 people. The last row ends above the system's bar.
     return ListView.builder(
-      padding: const EdgeInsets.only(bottom: 24),
+      padding: EdgeInsets.only(
+        bottom: 24 + MediaQuery.paddingOf(context).bottom,
+      ),
       itemCount: head.length + d.members.length,
       itemBuilder: (context, i) {
         if (i < head.length) return head[i];
         final PersonOption person = d.members[i - head.length];
         return PersonRow(
           person: person,
-          parts: personRowParts(
-            person,
-            meetings: d.list.meetingsOf[person.id] ?? 0,
-            nickname: twinNickname(person, everyone),
-          ),
-          twin: d.list.twinIds.contains(person.id),
+          parts: showing
+              ? const []
+              : personRowParts(
+                  person,
+                  meetings: d.list.meetingsOf[person.id] ?? 0,
+                  nickname: twinNickname(person, everyone),
+                ),
+          twin: !showing && d.list.twinIds.contains(person.id),
           onTap: personScreen == null || _busy
               ? null
               : () => unawaited(_push(personScreen(person.id))),

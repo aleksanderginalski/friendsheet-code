@@ -239,7 +239,7 @@ void main() {
     test('"dziś", "jutro", "za N dni"', () {
       expect(untilText(0), 'dziś');
       expect(untilText(1), 'jutro');
-      expect(untilText(87), 'za 87 dni');
+      expect(untilText(87), 'za\u00a087\u00a0dni');
     });
   });
 }

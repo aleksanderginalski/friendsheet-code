@@ -9,6 +9,7 @@ import '../photos/photo_store.dart';
 import 'photo_picker.dart';
 import 'photo_viewer_screen.dart';
 import 'polish.dart';
+import 'show_mode.dart';
 import 'theme.dart';
 import 'undo_bar.dart';
 
@@ -158,9 +159,12 @@ class _PhotoSectionState extends State<PhotoSection> {
 
   Future<void> _open(List<PhotoItem> photos, int index) async {
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    final bool showing =
+        context.getInheritedWidgetOfExactType<Showing>()?.on ?? false;
     final PhotoViewerResult? result = await Navigator.of(context)
         .push<PhotoViewerResult>(
           MaterialPageRoute(
+            settings: const RouteSettings(name: photoViewerRoute),
             builder: (_) => PhotoViewerScreen(
               mediaDir: widget.services.mediaDir,
               photos: [
@@ -172,11 +176,13 @@ class _PhotoSectionState extends State<PhotoSection> {
                   ),
               ],
               initial: index,
-              onDelete: (photo) => deletePhoto(
-                widget.services.store.database,
-                widget.owner,
-                photo.mediaId,
-              ),
+              onDelete: showing
+                  ? null
+                  : (photo) => deletePhoto(
+                      widget.services.store.database,
+                      widget.owner,
+                      photo.mediaId,
+                    ),
               deleteSentence: widget.texts.deleteSentence,
             ),
           ),
@@ -219,6 +225,9 @@ class _PhotoSectionState extends State<PhotoSection> {
       builder: (context, snapshot) {
         final List<PhotoItem> photos = snapshot.data ?? _known;
         final int waiting = _adding ? _pending - _done : 0;
+        // Shown to others (ISSUE-020): the photos stay, "Dodaj zdjęcia" and an empty section go.
+        final bool showing = Showing.of(context);
+        if (showing && photos.isEmpty) return const SizedBox.shrink();
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -262,19 +271,25 @@ class _PhotoSectionState extends State<PhotoSection> {
                 ),
               ),
             // #Z3
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  onPressed: widget.enabled && !_adding
-                      ? () => unawaited(_add())
-                      : null,
-                  icon: const Icon(Icons.add_photo_alternate_rounded, size: 20),
-                  label: const Text('Dodaj zdjęcia'),
+            if (showing)
+              const SizedBox(height: 8)
+            else
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: widget.enabled && !_adding
+                        ? () => unawaited(_add())
+                        : null,
+                    icon: const Icon(
+                      Icons.add_photo_alternate_rounded,
+                      size: 20,
+                    ),
+                    label: const Text('Dodaj zdjęcia'),
+                  ),
                 ),
               ),
-            ),
             // #Z6
             if (_problem != null)
               Padding(

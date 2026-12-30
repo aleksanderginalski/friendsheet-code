@@ -21,6 +21,7 @@ import 'person_photos.dart';
 import 'person_sheets.dart';
 import 'photo_section.dart';
 import 'polish.dart';
+import 'show_mode.dart';
 import 'story_link.dart';
 import 'switch_reminder.dart';
 import 'theme.dart';
@@ -315,10 +316,11 @@ class _PersonScreenState extends State<PersonScreen> {
       future: _details,
       builder: (context, snapshot) {
         final PersonDetails? d = snapshot.data ?? _known;
+        final bool showing = Showing.of(context);
         return Scaffold(
           // #R1: back, "Popraw", ⋮ → "Usuń osobę".
           appBar: AppBar(
-            actions: d == null
+            actions: d == null || showing
                 ? null
                 : [
                     TextButton.icon(
@@ -390,6 +392,9 @@ class _PersonScreenState extends State<PersonScreen> {
     final Widget Function(int)? meetingsScreen = widget.meetingsScreen;
     final Widget Function(int)? personScreen = widget.personScreen;
     final Widget Function(int)? groupScreen = widget.groupScreen;
+    // Shown to others (ISSUE-020): who they are and what is together with them — no topics, no nicknames, nothing to
+    // change, no section that is empty.
+    final bool showing = Showing.of(context);
     return SafeArea(
       top: false,
       child: ListView(
@@ -419,12 +424,13 @@ class _PersonScreenState extends State<PersonScreen> {
             ),
           ),
           // #R2a
-          const Padding(
-            padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: SwitchReminder(),
-          ),
+          if (!showing)
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: SwitchReminder(),
+            ),
           // #R3
-          if (d.twins.isNotEmpty) _twinPanel(context, d),
+          if (d.twins.isNotEmpty && !showing) _twinPanel(context, d),
           // #R4
           _InfoRow(
             icon: Icons.event_rounded,
@@ -455,7 +461,7 @@ class _PersonScreenState extends State<PersonScreen> {
                     ),
                     if (seen != null)
                       Text(
-                        'ostatnio $seen · ${distanceInTime(seen, _today)}',
+                        'ostatnio $seen ·\u00a0${distanceInTime(seen, _today)}',
                         style: muted,
                       ),
                   ],
@@ -476,107 +482,113 @@ class _PersonScreenState extends State<PersonScreen> {
               meetingScreen: widget.meetingScreen,
             ),
           // #R5
-          _InfoRow(
-            icon: Icons.cake_rounded,
-            semanticsLabel: d.hasBirthday
-                ? 'Urodziny: ${birthdayText(d.birthMonth!, d.birthDay!)}, ${untilText(daysUntilBirthday(d.birthMonth!, d.birthDay!, _today))}'
-                : 'Urodziny: nie wpisane',
-            tapHint: d.hasBirthday ? 'zmienić' : 'dodać',
-            onTap: _busy
-                ? null
-                : () => unawaited(
-                    _sheet(
-                      showBirthdaySheet(
-                        context,
-                        database: widget.database,
-                        person: d,
+          if (d.hasBirthday || !showing)
+            _InfoRow(
+              icon: Icons.cake_rounded,
+              semanticsLabel: d.hasBirthday
+                  ? 'Urodziny: ${birthdayText(d.birthMonth!, d.birthDay!)}, ${untilText(daysUntilBirthday(d.birthMonth!, d.birthDay!, _today))}'
+                  : 'Urodziny: nie wpisane',
+              tapHint: d.hasBirthday ? 'zmienić' : 'dodać',
+              onTap: _busy || showing
+                  ? null
+                  : () => unawaited(
+                      _sheet(
+                        showBirthdaySheet(
+                          context,
+                          database: widget.database,
+                          person: d,
+                        ),
                       ),
                     ),
-                  ),
-            accent: !d.hasBirthday,
-            trailing: d.hasBirthday
-                ? null
-                : Text(
-                    'Dodaj',
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      color: theme.colorScheme.primary,
-                      fontSize: 15,
+              accent: !d.hasBirthday,
+              trailing: d.hasBirthday
+                  ? null
+                  : Text(
+                      'Dodaj',
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: theme.colorScheme.primary,
+                        fontSize: 15,
+                      ),
+                    ),
+              lines: [
+                Text('Urodziny', style: muted),
+                if (d.hasBirthday)
+                  Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: birthdayText(d.birthMonth!, d.birthDay!),
+                          style: strong,
+                        ),
+                        TextSpan(
+                          text:
+                              ' ·\u00a0${untilText(daysUntilBirthday(d.birthMonth!, d.birthDay!, _today))}',
+                          style: muted,
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  Text(
+                    'nie wpisane',
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      color: p.textMuted,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
-            lines: [
-              Text('Urodziny', style: muted),
-              if (d.hasBirthday)
-                Text.rich(
-                  TextSpan(
-                    children: [
-                      TextSpan(
-                        text: birthdayText(d.birthMonth!, d.birthDay!),
-                        style: strong,
-                      ),
-                      TextSpan(
-                        text:
-                            ' · ${untilText(daysUntilBirthday(d.birthMonth!, d.birthDay!, _today))}',
-                        style: muted,
-                      ),
-                    ],
-                  ),
-                )
-              else
-                Text(
-                  'nie wpisane',
-                  style: theme.textTheme.bodyLarge?.copyWith(
+              ],
+            ),
+          // #R17 (ISSUE-015, D3 = T-1): open topics, "Dopisz temat", "Omówione · N" (#R19).
+          if (!showing) ...[
+            ..._topicSection(context, d),
+            // #R6 (D3 = K2)
+            _section(context, 'Ksywki'),
+            if (d.nicknames.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 4,
+                ),
+                child: Text(
+                  'Bez ksywki.',
+                  style: theme.textTheme.bodyMedium?.copyWith(
                     color: p.textMuted,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-            ],
-          ),
-          // #R17 (ISSUE-015, D3 = T-1): open topics, "Dopisz temat", "Omówione · N" (#R19).
-          ..._topicSection(context, d),
-          // #R6 (D3 = K2)
-          _section(context, 'Ksywki'),
-          if (d.nicknames.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              child: Text(
-                'Bez ksywki.',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: p.textMuted,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            )
-          else
-            for (int i = 0; i < d.nicknames.length; i++)
-              _NicknameRow(
-                nickname: d.nicknames[i],
-                first: i == 0 && d.nicknames.length > 1,
-                onTap: _busy
-                    ? null
-                    : () => unawaited(
-                        _sheet(
-                          showNicknameSheet(
-                            context,
-                            database: widget.database,
-                            person: d,
-                            position: i,
+              )
+            else
+              for (int i = 0; i < d.nicknames.length; i++)
+                _NicknameRow(
+                  nickname: d.nicknames[i],
+                  first: i == 0 && d.nicknames.length > 1,
+                  onTap: _busy
+                      ? null
+                      : () => unawaited(
+                          _sheet(
+                            showNicknameSheet(
+                              context,
+                              database: widget.database,
+                              person: d,
+                              position: i,
+                            ),
                           ),
                         ),
-                      ),
-              ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                onPressed: _busy ? null : () => unawaited(_addNickname(d)),
-                icon: const Icon(Icons.add_rounded, size: 20),
-                label: const Text('Dopisz ksywkę'),
+                ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: _busy ? null : () => unawaited(_addNickname(d)),
+                  icon: const Icon(Icons.add_rounded, size: 20),
+                  label: const Text('Dopisz ksywkę'),
+                ),
               ),
             ),
-          ),
+          ],
           // #R7 (R-h): always, with its action.
-          _section(context, 'Para'),
+          if (d.partner != null || !showing) _section(context, 'Para'),
           if (d.partner case final partner?) ...[
             _InfoRow(
               leading: InitialDisc(id: partner.id, text: partner.firstName),
@@ -598,12 +610,13 @@ class _PersonScreenState extends State<PersonScreen> {
                 label: StoryLink.title,
                 onPressed: () => unawaited(_push(story([d.id, partner.id]))),
               ),
-            _action(
-              icon: Icons.link_off_rounded,
-              label: 'Rozłącz parę',
-              onPressed: () => unawaited(_unlink(d, partner)),
-            ),
-          ] else ...[
+            if (!showing)
+              _action(
+                icon: Icons.link_off_rounded,
+                label: 'Rozłącz parę',
+                onPressed: () => unawaited(_unlink(d, partner)),
+              ),
+          ] else if (!showing) ...[
             _quietLine(context, 'Bez pary.'),
             _action(
               icon: Icons.link_rounded,
@@ -612,9 +625,12 @@ class _PersonScreenState extends State<PersonScreen> {
             ),
           ],
           // #R8 (R-h): always; a row opens the group.
-          _section(context, 'Grupy'),
+          if (d.groups.isNotEmpty || !showing) _section(context, 'Grupy'),
           if (d.groups.isEmpty)
-            _quietLine(context, 'W\u00a0żadnej grupie.')
+            if (showing)
+              const SizedBox.shrink()
+            else
+              _quietLine(context, 'W\u00a0żadnej grupie.')
           else
             for (final PersonGroup g in d.groups)
               _InfoRow(
@@ -630,7 +646,7 @@ class _PersonScreenState extends State<PersonScreen> {
                       children: [
                         TextSpan(text: g.name.trim()),
                         TextSpan(
-                          text: ' · ${membersText(g.members)}',
+                          text: ' ·\u00a0${membersText(g.members)}',
                           style: muted,
                         ),
                       ],
@@ -639,19 +655,20 @@ class _PersonScreenState extends State<PersonScreen> {
                   ),
                 ],
               ),
-          _action(
-            icon: Icons.group_add_rounded,
-            label: 'Zmień grupy',
-            onPressed: () => unawaited(
-              _groupsSheet(
-                showPersonGroupsSheet(
-                  context,
-                  database: widget.database,
-                  person: d,
+          if (!showing)
+            _action(
+              icon: Icons.group_add_rounded,
+              label: 'Zmień grupy',
+              onPressed: () => unawaited(
+                _groupsSheet(
+                  showPersonGroupsSheet(
+                    context,
+                    database: widget.database,
+                    person: d,
+                  ),
                 ),
               ),
             ),
-          ),
         ],
       ),
     );

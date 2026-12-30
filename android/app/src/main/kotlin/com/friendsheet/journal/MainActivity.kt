@@ -22,6 +22,8 @@ class MainActivity : FlutterActivity() {
         AccessibilityTime(applicationContext, messenger)
         // The 2048 px JPEG without EXIF the app keeps of a picked photo (ISSUE-017, vault ADR-005).
         PhotoPreparation(messenger)
+        // The screen stays on while the journal is shown to others (ISSUE-020).
+        ScreenOn(this, messenger)
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {

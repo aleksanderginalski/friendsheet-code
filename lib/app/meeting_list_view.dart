@@ -10,6 +10,7 @@ import 'choice_tile.dart';
 import 'meeting_screen.dart';
 import 'note_sheet.dart';
 import 'polish.dart';
+import 'show_mode.dart';
 import 'theme.dart';
 import 'undo_bar.dart';
 
@@ -261,6 +262,8 @@ class _MeetingListState extends State<MeetingList> {
     }
     _items = items;
     _scrolledList();
+    // Shown to others (ISSUE-020): nothing invites to write — the notes' numbers are gone with the notes.
+    final bool showing = Showing.of(context);
     return PopScope<Object?>(
       // System "back" first clears the search, then the filter (lista-spotkan.md → Navigation); with the filter given
       // from the start, only the search — then back to the person (osoba.md → Navigation).
@@ -295,7 +298,7 @@ class _MeetingListState extends State<MeetingList> {
                     ),
                   ),
                 ),
-                if (data != null && !hasMeetings)
+                if (data != null && !hasMeetings && !showing)
                   SliverToBoxAdapter(
                     child: _quiet(
                       context,
@@ -355,7 +358,9 @@ class _MeetingListState extends State<MeetingList> {
                         data: data,
                         onTap: () => unawaited(_open(m.id)),
                         onAddNote:
-                            widget.today != null && needsNote(m, widget.today!)
+                            !showing &&
+                                widget.today != null &&
+                                needsNote(m, widget.today!)
                             ? () => unawaited(_addNote(m, data))
                             : null,
                       ),
@@ -570,9 +575,12 @@ class _FoundPerson extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final PersonOption person = match.person;
+    // As the rows of the list of people: no number in the showing mode (person_row.dart).
     final String aside = [
-      '$meetings ${plural(meetings, 'spotkanie', 'spotkania', 'spotkań')}',
-      if (person.lastSeenDay != null) 'ostatnio ${person.lastSeenDay}',
+      if (!Showing.of(context)) ...[
+        '$meetings ${plural(meetings, 'spotkanie', 'spotkania', 'spotkań')}',
+        if (person.lastSeenDay != null) 'ostatnio ${person.lastSeenDay}',
+      ],
       if (match.viaNickname != null) 'ksywka: ${match.viaNickname}',
     ].join(' · ');
     return MergeSemantics(
@@ -601,14 +609,17 @@ class _FoundPerson extends StatelessWidget {
                           style: Theme.of(context).textTheme.bodyLarge
                               ?.copyWith(fontWeight: FontWeight.w700),
                         ),
-                        Text(
-                          aside,
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(
-                                color: FriendsheetPalette.of(context).textMuted,
-                                fontWeight: FontWeight.w600,
-                              ),
-                        ),
+                        if (aside.isNotEmpty)
+                          Text(
+                            aside,
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(
+                                  color: FriendsheetPalette.of(
+                                    context,
+                                  ).textMuted,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                          ),
                       ],
                     ),
                   ),

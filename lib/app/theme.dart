@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 /// Style D "Pianka" — towards Duolingo (vault 05_DESIGN/brand/kierunki.md → Choice, the author's choice of 2026-12-16):
 /// white and flat colours, a thick round typeface, buttons with a lip that press in. The one home of the colour values;
@@ -185,6 +186,18 @@ class FriendsheetPalette extends ThemeExtension<FriendsheetPalette> {
       other == null || t < 0.5 ? this : other;
 }
 
+/// The status bar's icons for [brightness], as an `AppBar` gives them — for a screen whose top edge has none: the wide
+/// layouts and the bar of the showing mode (ISSUE-020). Without it the icons of the screen before stay, white after the
+/// dark photo viewer.
+SystemUiOverlayStyle statusBarFor(Brightness brightness) =>
+    SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarBrightness: brightness,
+      statusBarIconBrightness: brightness == Brightness.dark
+          ? Brightness.light
+          : Brightness.dark,
+    );
+
 abstract final class FriendsheetTheme {
   /// The typeface of style D, bundled in assets/fonts/ as static weights 400, 600, 700, 800 and 900 (pubspec.yaml) —
   /// never downloaded.
@@ -304,6 +317,11 @@ abstract final class FriendsheetTheme {
       dividerTheme: DividerThemeData(color: p.divider, thickness: 1),
       // The message bar (style.md → pasek komunikatu): floating, the panel's radius, words in the body weight 600, the
       // action as every text button (15 sp, weight 700), ordinary case (capitals only on the lip button).
+      // Material 3's widest window: on a phone held sideways a line would else run across the whole screen (ui review of
+      // ISSUE-020).
+      dialogTheme: const DialogThemeData(
+        constraints: BoxConstraints(minWidth: 280, maxWidth: 560),
+      ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
         // Depth only from the lip (style.md → Spacing and shapes): no blurred shadow — Material 3 gives 6 (przegląd `ui`).

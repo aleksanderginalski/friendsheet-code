@@ -6,6 +6,7 @@ import '../photos/photo_list.dart';
 import '../photos/photo_store.dart';
 import 'photo_section.dart';
 import 'photo_viewer_screen.dart';
+import 'show_mode.dart';
 import 'theme.dart';
 
 /// How many photos of the person's meetings stand on the screen before "Pokaż wszystkie" (osoba.md #R20, Z-b).
@@ -51,6 +52,7 @@ class _PersonPhotoSectionState extends State<PersonPhotoSection> {
   Future<void> _open(List<MeetingPhotoItem> photos, int index) async {
     await Navigator.of(context).push<PhotoViewerResult>(
       MaterialPageRoute(
+        settings: const RouteSettings(name: photoViewerRoute),
         builder: (_) => PhotoViewerScreen(
           mediaDir: widget.services.mediaDir,
           photos: [
