@@ -9,6 +9,7 @@ import '../meetings/search.dart';
 import '../persons/person_list.dart';
 import '../persons/person_rules.dart';
 import '../persons/person_writer.dart';
+import 'bar_title.dart';
 import 'choice_tile.dart';
 import 'meeting_list_view.dart';
 import 'new_person_sheet.dart';
@@ -197,7 +198,7 @@ class _PersonsScreenState extends State<PersonsScreen> {
         return Scaffold(
           // #LO1
           appBar: AppBar(
-            title: const Text('Osoby'),
+            title: const BarTitle('Osoby'),
             actions: [
               if (data != null)
                 TextButton.icon(

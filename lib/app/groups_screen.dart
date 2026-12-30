@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../data/database.dart';
 import '../groups/group_list.dart';
 import 'activity_icons.dart';
+import 'bar_title.dart';
 import 'group_screen.dart';
 import 'group_sheets.dart';
 import 'polish.dart';
@@ -85,7 +86,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
         return Scaffold(
           // #GL1
           appBar: AppBar(
-            title: const Text('Grupy'),
+            title: const BarTitle('Grupy'),
             actions: [
               TextButton.icon(
                 onPressed: () => unawaited(_add()),

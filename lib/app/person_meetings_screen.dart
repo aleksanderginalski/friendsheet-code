@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/database.dart';
 import '../meetings/meeting_list.dart';
 import '../meetings/meeting_rules.dart';
+import 'bar_title.dart';
 import 'meeting_list_view.dart';
 import 'meeting_screen.dart';
 
@@ -49,7 +50,7 @@ class _PersonMeetingsScreenState extends State<PersonMeetingsScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Spotkania')),
+    appBar: AppBar(title: const BarTitle('Spotkania')),
     body: SafeArea(
       top: false,
       child: FutureBuilder<MeetingListData>(

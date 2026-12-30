@@ -7,6 +7,7 @@ import '../activities/activity_writer.dart';
 import '../data/database.dart';
 import 'activities_screen.dart';
 import 'activity_icons.dart';
+import 'bar_title.dart';
 import 'lip_button.dart';
 import 'polish.dart';
 import 'theme.dart';
@@ -99,62 +100,68 @@ class _ActivityMergeScreenState extends State<ActivityMergeScreen> {
     final List<ActivityRow> rows = searchActivityTree(_targets, _query.text);
     final String query = _query.text.trim();
     return Scaffold(
-      appBar: AppBar(title: Text('Połącz „${widget.source.name.trim()}” z…')),
+      // #A8. The source's name is the headline below (ISSUE-035).
+      appBar: AppBar(title: const BarTitle('Połącz z\u00a0inną')),
       body: SafeArea(
         top: false,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Text(
-                'Wybierz aktywność, którą dostaną jej spotkania.',
-                style: theme.textTheme.bodyLarge?.copyWith(
-                  color: p.textMuted,
-                  fontWeight: FontWeight.w600,
-                ),
+        // The name scrolls away and the field stays on top: a long name in large text would leave no room for the list
+        // above the keyboard.
+        child: CustomScrollView(
+          slivers: [
+            SliverToBoxAdapter(
+              child: ActivityHeadline(
+                node: widget.source,
+                name: widget.source.name.trim(),
+                line: 'Wybierz, gdzie trafią jej spotkania.',
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: TextField(
-                controller: _query,
-                focusNode: _queryFocus,
-                autocorrect: false,
-                enableSuggestions: false,
-                textInputAction: TextInputAction.search,
-                decoration: InputDecoration(
-                  hintText: 'Szukaj aktywności',
-                  prefixIcon: const Icon(Icons.search_rounded),
-                  suffixIcon: _query.text.isEmpty
-                      ? null
-                      : IconButton(
-                          icon: const Icon(Icons.close_rounded),
-                          tooltip: 'Wyczyść',
-                          onPressed: () {
-                            setState(_query.clear);
-                            _queryFocus.requestFocus();
-                          },
-                        ),
-                ),
-                onChanged: (_) => setState(() {}),
-                onSubmitted: (_) => _queryFocus.unfocus(),
-              ),
-            ),
-            if (query.isNotEmpty && resultCount(rows) == 0)
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: Text(
-                  'Nic nie pasuje do „$query”.',
-                  style: theme.textTheme.bodyLarge?.copyWith(
-                    color: p.textMuted,
-                    fontWeight: FontWeight.w600,
+            PinnedHeaderSliver(
+              child: ColoredBox(
+                color: p.background,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  child: TextField(
+                    controller: _query,
+                    focusNode: _queryFocus,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    textInputAction: TextInputAction.search,
+                    decoration: InputDecoration(
+                      hintText: 'Szukaj aktywności',
+                      prefixIcon: const Icon(Icons.search_rounded),
+                      suffixIcon: _query.text.isEmpty
+                          ? null
+                          : IconButton(
+                              icon: const Icon(Icons.close_rounded),
+                              tooltip: 'Wyczyść',
+                              onPressed: () {
+                                setState(_query.clear);
+                                _queryFocus.requestFocus();
+                              },
+                            ),
+                    ),
+                    onChanged: (_) => setState(() {}),
+                    onSubmitted: (_) => _queryFocus.unfocus(),
                   ),
                 ),
               ),
-            Expanded(
-              child: ListView.builder(
-                padding: const EdgeInsets.only(bottom: 16),
+            ),
+            if (query.isNotEmpty && resultCount(rows) == 0)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Text(
+                    'Nic nie pasuje do „$query”.',
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      color: p.textMuted,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+            SliverPadding(
+              padding: const EdgeInsets.only(bottom: 16),
+              sliver: SliverList.builder(
                 itemCount: rows.length,
                 itemBuilder: (context, index) => ActivityTile(
                   row: rows[index],

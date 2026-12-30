@@ -7,6 +7,7 @@ import '../groups/group_list.dart';
 import '../meetings/meeting_rules.dart';
 import '../stats/stats_data.dart';
 import '../stats/stats_rules.dart';
+import 'bar_title.dart';
 import 'choice_tile.dart';
 import 'polish.dart';
 import 'stats_activity_screen.dart';
@@ -113,7 +114,7 @@ class _StatsScreenState extends State<StatsScreen> {
         return Scaffold(
           // #ST1, and #ST6 on "Z kim".
           appBar: AppBar(
-            title: const Text('Statystyki'),
+            title: const BarTitle('Statystyki'),
             actions: [
               if (shown != null && !_what)
                 GroupBarButton(onTap: () => unawaited(_chooseGroup(shown))),

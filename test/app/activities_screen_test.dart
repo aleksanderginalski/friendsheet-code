@@ -170,7 +170,12 @@ void main() {
       await tapNode(tester, 'Kawa, w: Jedzenie, 2${nb}spotkania');
       await tester.tap(inSheet(node('Połącz z${nb}inną…')));
       await tester.pumpAndSettle();
-      expect(find.text('Połącz „Kawa” z…'), findsOneWidget);
+      expect(find.text('Połącz z${nb}inną'), findsOneWidget);
+      expect(
+        find.text('Kawa'),
+        findsOneWidget,
+        reason: 'the source in the headline',
+      );
       expect(
         node('Kawa, w: Jedzenie, 2${nb}spotkania'),
         findsNothing,

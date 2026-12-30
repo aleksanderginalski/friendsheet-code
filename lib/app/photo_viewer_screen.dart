@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../photos/photo_list.dart';
 import '../photos/photo_store.dart';
+import 'bar_title.dart';
 import 'theme.dart';
 
 // A photo on the whole screen (ISSUE-017; vault 05_DESIGN/zdjecia.md #V1–#V6): always in the dark mode's values, in
@@ -199,6 +200,8 @@ class _PhotoViewerScreenState extends State<PhotoViewerScreen> {
         backgroundColor: p.background,
         foregroundColor: p.text,
         titleSpacing: 0,
+        // Two lines: the bar grows with the phone's text (ISSUE-035).
+        toolbarHeight: twoLineBarHeight(context),
         // #V1
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

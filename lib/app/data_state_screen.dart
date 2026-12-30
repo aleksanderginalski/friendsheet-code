@@ -15,6 +15,7 @@ import '../import/import_record.dart';
 import '../import/importer.dart';
 import 'backup_setup_screen.dart';
 import 'backup_warning.dart';
+import 'bar_title.dart';
 import 'data_rows.dart';
 import 'lip_button.dart';
 import 'restore_notice.dart';
@@ -177,7 +178,7 @@ class _DataStateScreenState extends State<DataStateScreen>
       canPop: !_importing,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Stan danych'),
+          title: const BarTitle('Stan danych'),
           leading: _importing
               ? const IconButton(onPressed: null, icon: BackButtonIcon())
               : null,

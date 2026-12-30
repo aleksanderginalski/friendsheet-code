@@ -2,6 +2,7 @@ import 'dart:ui' show Tristate;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:friendsheet/app/lip_button.dart';
 
@@ -108,4 +109,20 @@ Future<void> expectTouchAndContrast(WidgetTester tester) async {
 
   visit(tester.getSemantics(find.byType(Scaffold).first));
   expect(buttons, greaterThan(0));
+}
+
+/// The app's typeface in a widget test. Without it every glyph is a square of the font size, so nothing about a width —
+/// what fits, what is cut — says anything about the phone.
+Future<void> loadNunito() async {
+  final FontLoader loader = FontLoader('Nunito');
+  for (final String file in [
+    'Regular',
+    'SemiBold',
+    'Bold',
+    'ExtraBold',
+    'Black',
+  ]) {
+    loader.addFont(rootBundle.load('assets/fonts/Nunito-$file.ttf'));
+  }
+  await loader.load();
 }

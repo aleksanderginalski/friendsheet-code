@@ -259,7 +259,8 @@ void main() {
         tester,
         'Planszówki, w: Gry, 11, więcej o 267$nb% niż w${nb}2025',
       );
-      expect(find.text('Kto przy: Planszówki'), findsOneWidget);
+      expect(find.text('Kto przy'), findsOneWidget);
+      expect(find.text('Planszówki'), findsOneWidget);
       expect(find.text('w: Gry · 2${nb}spotkania w${nb}2026'), findsOneWidget);
       expect(row('Testyna Wymyślińska, 11'), findsOneWidget);
       expect(row('Łżyna Zmyślona, 8'), findsOneWidget);
@@ -278,7 +279,8 @@ void main() {
       await settleIo(tester);
       await tester.pumpAndSettle();
       expect(find.text('2025'), findsOneWidget);
-      expect(find.text('Kto przy: Planszówki'), findsOneWidget);
+      expect(find.text('Kto przy'), findsOneWidget);
+      expect(find.text('Planszówki'), findsOneWidget);
 
       await tapLabel(tester, 'Poprzedni rok, 2024');
       expect(

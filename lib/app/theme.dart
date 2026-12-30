@@ -294,7 +294,12 @@ abstract final class FriendsheetTheme {
         backgroundColor: p.background,
         foregroundColor: p.text,
         surfaceTintColor: Colors.transparent,
-        titleTextStyle: text.titleLarge?.copyWith(color: p.text),
+        // With its size: [base] has no sizes yet — Flutter adds the scale only when a screen reads the theme
+        // (ThemeData.localize) — and the bar takes this style as it is, so without them every title was 14 sp instead
+        // of 22 (ISSUE-035).
+        titleTextStyle: Typography.material2021().englishLike.titleLarge
+            ?.merge(text.titleLarge)
+            .copyWith(color: p.text),
       ),
       dividerTheme: DividerThemeData(color: p.divider, thickness: 1),
       // The message bar (style.md → pasek komunikatu): floating, the panel's radius, words in the body weight 600, the

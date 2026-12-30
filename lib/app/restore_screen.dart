@@ -8,6 +8,7 @@ import '../data/data_location.dart';
 import '../data/data_state.dart';
 import '../data/database.dart';
 import '../import/copy_documents.dart';
+import 'bar_title.dart';
 import 'data_rows.dart';
 import 'data_state_screen.dart' show backupDaysLabel, dataStateMainCounts;
 import 'lip_button.dart';
@@ -298,7 +299,7 @@ class _RestoreScreenState extends State<RestoreScreen> {
       canPop: !(_openStep != null || _replacing),
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Odtwórz z kopii'),
+          title: const BarTitle('Odtwórz z kopii'),
           leading: _openStep != null || _replacing
               ? const IconButton(onPressed: null, icon: BackButtonIcon())
               : null,

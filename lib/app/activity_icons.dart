@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../activities/activity_keys.dart';
+import '../activities/activity_tree.dart';
+import 'bar_title.dart';
 import 'choice_tile.dart';
 import 'theme.dart';
 
@@ -116,4 +118,59 @@ class GroupDisc extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       IconDisc(id: id, icon: groupIcon(icon), size: size);
+}
+
+/// The top of a screen about one activity — its disc, its whole name and a line under it — as #G2 on a group's screen
+/// ("Kto przy" and "Połącz z inną", ISSUE-035: the bar holds only the screen's own title).
+class ActivityHeadline extends StatelessWidget {
+  const ActivityHeadline({
+    super.key,
+    required this.node,
+    required this.name,
+    this.line,
+  });
+
+  /// Null for an activity that is not in the journal any more: the name stands without a disc.
+  final ActivityNode? node;
+  final String name;
+  final String? line;
+
+  @override
+  Widget build(BuildContext context) {
+    final ActivityNode? node = this.node;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+      child: Row(
+        children: [
+          if (node != null) ...[
+            ExcludeSemantics(
+              child: ActivityDisc(
+                id: node.id,
+                parentId: node.parentId,
+                icon: node.icon,
+                size: 56,
+              ),
+            ),
+            const SizedBox(width: 14),
+          ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                screenHeadline(context, name),
+                if (line != null)
+                  Text(
+                    line!,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: FriendsheetPalette.of(context).textMuted,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../backup/backup_archive.dart';
 import '../backup/backup_service.dart';
 import '../backup/backup_settings.dart';
+import 'bar_title.dart';
 import 'lip_button.dart';
 import 'warning_box.dart';
 
@@ -128,7 +129,7 @@ class _BackupSetupScreenState extends State<BackupSetupScreen> {
       canPop: !busy,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Konfiguracja kopii'),
+          title: const BarTitle('Konfiguracja kopii'),
           leading: busy
               ? const IconButton(onPressed: null, icon: BackButtonIcon())
               : null,

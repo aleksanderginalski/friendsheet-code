@@ -6,11 +6,12 @@ import '../activities/activity_tree.dart';
 import '../data/database.dart';
 import '../stats/stats_data.dart';
 import '../stats/stats_rules.dart';
+import 'activity_icons.dart';
+import 'bar_title.dart';
 import 'polish.dart';
 import 'stats_race.dart';
 import 'stats_row.dart';
 import 'stats_screen.dart';
-import 'theme.dart';
 
 /// "Kto przy: …" (ISSUE-016, statystyki.md #ST11; D2 = U-a — opened from an activity's row instead of the first
 /// version's chooser): who was at the activity's meetings in a year, from the highest sum, without a comparison. The
@@ -87,13 +88,9 @@ class _StatsActivityScreenState extends State<StatsActivityScreen> {
         if (snapshot.hasData) _known = snapshot.data;
         final WhoAt? who = snapshot.data ?? _known;
         return Scaffold(
-          // #ST1: the activity's name, two lines at most; #ST6.
+          // #ST1; #ST6. The activity's name is the headline below (ISSUE-035).
           appBar: AppBar(
-            title: Text(
-              'Kto przy: $name',
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
+            title: const BarTitle('Kto przy'),
             actions: [
               if (who != null)
                 GroupBarButton(onTap: () => unawaited(_chooseGroup())),
@@ -101,14 +98,21 @@ class _StatsActivityScreenState extends State<StatsActivityScreen> {
           ),
           body: SafeArea(
             top: false,
-            child: snapshot.hasError && who == null
-                ? const StatsMessage(
-                    'Nie udało się odczytać dziennika. Szczegóły: ⋮\u00a0→ Stan danych.',
-                    error: true,
+            child: who == null
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ActivityHeadline(node: node, name: name),
+                      if (snapshot.hasError)
+                        const StatsMessage(
+                          'Nie udało się odczytać dziennika. Szczegóły: ⋮\u00a0→ Stan danych.',
+                          error: true,
+                        )
+                      else
+                        const StatsCounting(),
+                    ],
                   )
-                : who == null
-                ? const StatsCounting()
-                : _content(context, data, node, who),
+                : _content(context, data, node, who, name),
           ),
           // #ST2 at the bottom, under the thumb.
           bottomNavigationBar: who == null
@@ -132,9 +136,8 @@ class _StatsActivityScreenState extends State<StatsActivityScreen> {
     StatsData data,
     ActivityNode? node,
     WhoAt who,
+    String name,
   ) {
-    final ThemeData theme = Theme.of(context);
-    final FriendsheetPalette p = FriendsheetPalette.of(context);
     final int year = _year;
     final int? groupId = _groupId;
     final int meetings = who.meetingsByYear[year] ?? 0;
@@ -152,18 +155,14 @@ class _StatsActivityScreenState extends State<StatsActivityScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-            child: Text(
-              [
-                if (parent != null) 'w: $parent',
-                '${groupedNumber(meetings)}\u00a0${plural(meetings, 'spotkanie', 'spotkania', 'spotkań')} w\u00a0$year',
-              ].join(' · '),
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: p.textMuted,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
+          // #ST11
+          ActivityHeadline(
+            node: node,
+            name: name,
+            line: [
+              if (parent != null) 'w: $parent',
+              '${groupedNumber(meetings)}\u00a0${plural(meetings, 'spotkanie', 'spotkania', 'spotkań')} w\u00a0$year',
+            ].join(' · '),
           ),
           if (groupId != null)
             Padding(

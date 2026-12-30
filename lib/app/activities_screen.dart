@@ -8,6 +8,7 @@ import '../data/database.dart';
 import 'activity_icons.dart';
 import 'activity_merge_screen.dart';
 import 'activity_sheets.dart';
+import 'bar_title.dart';
 import 'polish.dart';
 import 'theme.dart';
 import 'undo_bar.dart';
@@ -178,7 +179,7 @@ class _ActivitiesScreenState extends State<ActivitiesScreen> {
         return Scaffold(
           // #A1
           appBar: AppBar(
-            title: const Text('Aktywności'),
+            title: const BarTitle('Aktywności'),
             actions: [
               TextButton.icon(
                 onPressed: tree == null ? null : () => unawaited(_add(tree)),
